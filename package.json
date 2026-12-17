@@ -1,0 +1,22 @@
+{
+  "name": "conveyoriq-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ConveyorIQ — AI-Assisted Conveyor Engineering, CAD Design, Manufacturing Costing & Quotation Automation Software",
+  "scripts": {
+    "desktop:dev": "pnpm --filter @conveyoriq/desktop dev",
+    "desktop:build": "pnpm --filter @conveyoriq/desktop build",
+    "desktop:typecheck": "pnpm --filter @conveyoriq/desktop typecheck",
+    "backend:dev": "uvicorn app.main:app --app-dir backend --reload --host 0.0.0.0 --port 8000",
+    "backend:test": "pytest tests/backend"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ],
+    "overrides": {
+      "rollup": "npm:@rollup/wasm-node@^4.71.1"
+    }
+  }
+}

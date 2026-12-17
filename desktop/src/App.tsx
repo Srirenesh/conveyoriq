@@ -1,0 +1,153 @@
+import { useEffect, useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+
+import { DesktopShell } from '@/components/layout/DesktopShell';
+import { AiAssistantPage } from '@/pages/AiAssistantPage';
+import { ApprovalsPage } from '@/pages/ApprovalsPage';
+import { BomPage } from '@/pages/BomPage';
+import { CadStudioPage } from '@/pages/CadStudioPage';
+import { CataloguePage } from '@/pages/CataloguePage';
+import { CostingPage } from '@/pages/CostingPage';
+import { CustomersPage } from '@/pages/CustomersPage';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { EngineeringCalculatorPage } from '@/pages/EngineeringCalculatorPage';
+import { EnquiriesPage } from '@/pages/EnquiriesPage';
+import { InventoryPage } from '@/pages/InventoryPage';
+import { LoginPage } from '@/pages/LoginPage';
+import { ProductionPage } from '@/pages/ProductionPage';
+import { ProjectsPage } from '@/pages/ProjectsPage';
+import { QuotationsPage } from '@/pages/QuotationsPage';
+import { ReportsPage } from '@/pages/ReportsPage';
+import { SettingsPage } from '@/pages/SettingsPage';
+import { SuppliersPage } from '@/pages/SuppliersPage';
+import { UsersPage } from '@/pages/UsersPage';
+import { apiClient } from '@/services/apiClient';
+import { useAppStore } from '@/stores/useAppStore';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 10_000,
+    },
+  },
+});
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const user = useAppStore((s) => s.user);
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+}
+
+export function App() {
+  const [bootstrapped, setBootstrapped] = useState(false);
+  const { setServerUrl, setAuth, clearAuth, setConnectionState } = useAppStore();
+
+  useEffect(() => {
+    let active = true;
+    async function init() {
+      try {
+        if (window.conveyorAPI) {
+          const cfg = await window.conveyorAPI.getConfig();
+          if (active) setServerUrl(cfg.serverUrl);
+
+          const saved = await window.conveyorAPI.loadSession();
+          if (saved && active) {
+            useAppStore.setState({
+              accessToken: saved.accessToken,
+              refreshToken: saved.refreshToken,
+            });
+            try {
+              const user = await apiClient.me();
+              if (active) {
+                setAuth({
+                  accessToken: saved.accessToken,
+                  refreshToken: saved.refreshToken,
+                  user,
+                });
+              }
+            } catch {
+              try {
+                const refreshed = await apiClient.refresh(saved.refreshToken);
+                if (active) {
+                  setAuth({
+                    accessToken: refreshed.access_token,
+                    refreshToken: refreshed.refresh_token,
+                    user: refreshed.user,
+                  });
+                  await window.conveyorAPI.saveSession({
+                    accessToken: refreshed.access_token,
+                    refreshToken: refreshed.refresh_token,
+                    username: refreshed.user.username,
+                  });
+                }
+              } catch {
+                await window.conveyorAPI.clearSession();
+                if (active) clearAuth();
+              }
+            }
+          }
+        }
+      } catch {
+        if (active) setConnectionState('offline');
+      } finally {
+        if (active) setBootstrapped(true);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, [clearAuth, setAuth, setConnectionState, setServerUrl]);
+
+  if (!bootstrapped) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-navy-950 text-xs text-steel-300">
+        Initializing ConveyorIQ Desktop...
+      </div>
+    );
+  }
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <HashRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/"
+            element={
+              <RequireAuth>
+                <DesktopShell />
+              </RequireAuth>
+            }
+          >
+            <Route index element={<DashboardPage />} />
+            <Route path="customers" element={<CustomersPage />} />
+            <Route path="enquiries" element={<EnquiriesPage />} />
+            <Route path="projects" element={<ProjectsPage />} />
+            <Route path="ai-assistant" element={<AiAssistantPage />} />
+            <Route path="calculator" element={<EngineeringCalculatorPage />} />
+            <Route path="cad-studio" element={<CadStudioPage />} />
+            <Route path="catalogue" element={<CataloguePage />} />
+            <Route path="bom" element={<BomPage />} />
+            <Route path="inventory" element={<InventoryPage />} />
+            <Route path="suppliers" element={<SuppliersPage />} />
+            <Route path="costing" element={<CostingPage />} />
+            <Route path="quotations" element={<QuotationsPage />} />
+            <Route path="approvals" element={<ApprovalsPage />} />
+            <Route path="production" element={<ProductionPage />} />
+            <Route path="reports" element={<ReportsPage />} />
+            <Route path="users" element={<UsersPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </HashRouter>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

@@ -1,0 +1,41 @@
+[project]
+name = "conveyoriq-backend"
+version = "0.1.0"
+description = "ConveyorIQ central FastAPI server and engineering calculation packages"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "sqlalchemy>=2.0.35,<2.1.0",
+  "alembic>=1.14.0",
+  "pydantic>=2.9.0",
+  "pydantic-settings>=2.6.0",
+  "email-validator>=2.2.0",
+  "psycopg[binary]>=3.2.0",
+  "argon2-cffi>=23.1.0",
+  "PyJWT>=2.9.0",
+  "redis>=5.2.0",
+  "celery>=5.4.0",
+  "numpy>=2.1.0",
+  "pandas>=2.2.0",
+  "python-multipart>=0.0.17",
+  "httpx>=0.28.0",
+  "openpyxl>=3.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0",
+  "types-openpyxl>=3.1.5",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*", "api*", "models*", "schemas*", "services*", "engineering*", "ai*", "costing*", "bom*", "inventory*", "quotations*"]
+
+[tool.pytest.ini_options]
+testpaths = ["../tests/backend"]
+pythonpath = ["."]
+filterwarnings = [
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
+]

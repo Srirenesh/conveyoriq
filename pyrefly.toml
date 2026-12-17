@@ -1,0 +1,16 @@
+project-includes = [
+  "backend/**/*.py",
+  "cad-worker/**/*.py",
+  "tests/**/*.py",
+]
+project-excludes = [
+  "**/node_modules/**",
+  "**/.venv/**",
+  "**/dist/**",
+  "**/dist-electron/**",
+]
+search-path = ["backend", "cad-worker"]
+site-packages-path = ["backend/.venv/Lib/site-packages"]
+python-version = "3.12"
+python-platform = "windows"
+python-interpreter-path = "backend/.venv/Scripts/python.exe"

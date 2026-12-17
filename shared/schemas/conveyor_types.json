@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConveyorTypes",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["code", "name", "description"],
+    "properties": {
+      "code": {
+        "type": "string",
+        "enum": [
+          "belt",
+          "roller",
+          "screw",
+          "chain",
+          "modular",
+          "assembly-line",
+          "custom",
+          "integrated-system"
+        ]
+      },
+      "name": { "type": "string" },
+      "description": { "type": "string" }
+    }
+  }
+}
