@@ -10,7 +10,9 @@
     "dev": "node scripts/dev.cjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
     "build": "tsc -p tsconfig.electron.json && vite build",
-    "pack:win": "pnpm run build && electron-builder --win nsis"
+    "pack:win": "pnpm run build && electron-builder --win nsis",
+    "test:e2e": "pnpm run build && playwright test",
+    "test:e2e:report": "playwright show-report"
   },
   "build": {
     "appId": "com.conveyoriq.desktop",
@@ -38,7 +40,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
@@ -64,6 +68,8 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

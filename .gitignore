@@ -38,4 +38,12 @@ backend/.venv/
 *.FCStd1
 tmp/
 logs/
+*.log
 installers/output/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/

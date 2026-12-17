@@ -18,5 +18,9 @@
     "overrides": {
       "rollup": "npm:@rollup/wasm-node@^4.71.1"
     }
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12"
   }
 }
