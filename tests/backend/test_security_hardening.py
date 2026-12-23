@@ -21,6 +21,7 @@ def test_security_response_headers(client: TestClient) -> None:
     assert health.headers.get("x-frame-options") == "DENY"
     assert health.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
     assert "camera=()" in (health.headers.get("permissions-policy") or "")
+    assert "frame-ancestors 'none'" in (health.headers.get("content-security-policy") or "")
 
     me = client.get("/api/v1/auth/me", headers=headers)
     assert me.status_code == 200

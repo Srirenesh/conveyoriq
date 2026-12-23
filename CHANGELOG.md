@@ -2,6 +2,18 @@
 
 All notable releases and engineering platform updates are documented here.
 
+## [0.3.1] - 2026-12-24
+
+### Security
+- **Hardened Release-Signed Android APK & Play Protect Compliance**:
+  - Removed `REQUEST_INSTALL_PACKAGES` permission (the primary Play Protect "harmful app / dropper" heuristic trigger); in-app updates now safely open verified same-origin download URLs in the device browser with SHA-256 display.
+  - Switched Android packaging from debug-signed (`debuggable=true`) to private RSA-2048 **release-signed** builds (`assembleRelease`, `debuggable=false`, keystore stored outside git in `%USERPROFILE%\.conveyoriq-keys\`).
+  - Set `android:allowBackup="false"`, `android:fullBackupContent="false"`, and disabled global cleartext HTTP (`usesCleartextTraffic="false"`), restricting plain HTTP strictly to local private LAN endpoints via `network_security_config.xml`.
+  - Hardened Android `WebView` (`setWebContentsDebuggingEnabled(false)`, disabled file/content/universal file URL access, `MIXED_CONTENT_NEVER_ALLOW`, disabled geolocation and saved form/password autofill).
+  - Added `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and conditional `Strict-Transport-Security` headers on FastAPI responses, plus strict same-origin `/api/v1/updates/` checks in the updater client.
+
+---
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

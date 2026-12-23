@@ -1,5 +1,11 @@
 apply plugin: 'com.android.application'
 
+def ciqKeystorePath = System.getenv("CIQ_KEYSTORE_PATH")
+def ciqKeystorePassword = System.getenv("CIQ_KEYSTORE_PASSWORD")
+def ciqKeyAlias = System.getenv("CIQ_KEY_ALIAS")
+def ciqKeyPassword = System.getenv("CIQ_KEY_PASSWORD")
+def hasReleaseSigning = ciqKeystorePath && new File(ciqKeystorePath).exists() && ciqKeystorePassword && ciqKeyAlias && ciqKeyPassword
+
 android {
     namespace "com.conveyoriq.mobile"
     compileSdk rootProject.ext.compileSdkVersion
@@ -7,19 +13,34 @@ android {
         applicationId "com.conveyoriq.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "0.3.0"
+        versionCode 4
+        versionName "0.3.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(ciqKeystorePath)
+                storePassword ciqKeystorePassword
+                keyAlias ciqKeyAlias
+                keyPassword ciqKeyPassword
+                v1SigningEnabled true
+                v2SigningEnabled true
+            }
         }
     }
     buildTypes {
         release {
+            debuggable false
             minifyEnabled false
+            shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

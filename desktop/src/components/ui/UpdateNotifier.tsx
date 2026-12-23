@@ -125,6 +125,12 @@ export function UpdateNotifier() {
         </div>
       )}
 
+      {update.artifact.sha256 && (
+        <div className="mt-1.5 font-mono text-[10px] text-steel-400">
+          SHA-256: {update.artifact.sha256.slice(0, 16)}…
+        </div>
+      )}
+
       {installing && progress && (
         <div className="mt-2.5">
           <div className="mb-1 flex items-center justify-between text-[11px] text-steel-300">

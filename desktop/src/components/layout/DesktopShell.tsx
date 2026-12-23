@@ -463,7 +463,7 @@ export function DesktopShell() {
         <div className="flex items-center gap-3">
           <span>Shortcuts: Ctrl+B Sidebar • Ctrl+R Refresh</span>
         </div>
-        <div className="tabular-nums">ConveyorIQ v0.3.0</div>
+        <div className="tabular-nums">ConveyorIQ v0.3.1</div>
       </footer>
     </div>
   );

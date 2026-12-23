@@ -2,9 +2,10 @@ param(
     [switch]$SkipWebBuild,
     [string]$LanIp,
     [string[]]$ReleaseNotes = @(
-        "In-app update notification banner with live download progress and Update Now button.",
-        "SHA-256 verified APK download and native Android package installer launch.",
-        "Manual Check for Updates card in Settings for mobile and desktop."
+        "Hardened release-signed APK (non-debuggable, v1+v2 signed) with private keystore outside git.",
+        "Removed REQUEST_INSTALL_PACKAGES permission to prevent Play Protect harmful-app flags.",
+        "Disabled Android app backup, WebView debugging/local file access, and global cleartext HTTP.",
+        "Added strict anti-phishing same-origin update URL checks and API CSP/HSTS headers."
     )
 )
 
@@ -20,10 +21,63 @@ if (-not $LanIp) {
     }
 }
 
+# Keep private release signing keystore strictly OUTSIDE the git repository
+$KeyDir = Join-Path $env:USERPROFILE ".conveyoriq-keys"
+New-Item -ItemType Directory -Force -Path $KeyDir | Out-Null
+$KeystoreFile = Join-Path $KeyDir "conveyoriq-release.jks"
+$CredsFile = Join-Path $KeyDir "signing.json"
+
+if (-not (Test-Path $KeystoreFile) -or -not (Test-Path $CredsFile)) {
+    Write-Host "Generating private ConveyorIQ release signing keystore in $KeyDir..."
+    $rngBytes = New-Object byte[] 24
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rngBytes)
+    $storePass = [Convert]::ToBase64String($rngBytes).Replace('/', 'A').Replace('+', 'B').Replace('=', '')
+    $alias = "conveyoriq-release"
+
+    $KeyGenCmd = "keytool -genkeypair -v -keystore /keys/conveyoriq-release.jks -alias $alias -keyalg RSA -keysize 2048 -validity 10000 -storepass '$storePass' -keypass '$storePass' -dname 'CN=ConveyorIQ Engineering, OU=Manufacturing Software, O=ConveyorIQ, L=Chennai, ST=TN, C=IN'"
+    docker run --rm -v "${KeyDir}:/keys" ghcr.io/cirruslabs/android-sdk:35 bash -lc $KeyGenCmd
+    if ($LASTEXITCODE -ne 0) { throw "Failed to generate release keystore" }
+
+    $credsObj = [ordered]@{
+        alias = $alias
+        storePassword = $storePass
+        keyPassword = $storePass
+    }
+    [System.IO.File]::WriteAllText($CredsFile, ($credsObj | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+}
+
+$Creds = Get-Content $CredsFile -Raw | ConvertFrom-Json
+
 Push-Location $RepoRoot
 try {
+    # Update network_security_config.xml with the detected LAN IP while keeping HTTPS mandatory globally
+    $NetSecPath = Join-Path $RepoRoot "mobile\android\app\src\main\res\xml\network_security_config.xml"
+    $NetSecXml = @"
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Require HTTPS for all external internet destinations to block MITM and phishing -->
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <!-- Permit plain HTTP strictly for local private LAN / emulator server endpoints -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">$LanIp</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
+"@
+    [System.IO.File]::WriteAllText($NetSecPath, $NetSecXml, [System.Text.UTF8Encoding]::new($false))
+
     $env:VITE_LAN_SERVER_URL = "http://${LanIp}:8000"
-    Write-Host "Building Android APK with default LAN server URL: $($env:VITE_LAN_SERVER_URL)"
+    Write-Host "Building hardened release-signed Android APK with LAN server URL: $($env:VITE_LAN_SERVER_URL)"
 
     if (-not $SkipWebBuild) {
         pnpm --filter @conveyoriq/desktop run build
@@ -43,16 +97,21 @@ cp -a /workspace/node_modules/.pnpm/@capacitor+android* /tmp/ciq-android/node_mo
 cd /tmp/ciq-android/mobile/android
 sed -i 's/\r$//' gradlew
 chmod +x gradlew
-./gradlew :app:assembleDebug --no-daemon
-cp -f app/build/outputs/apk/debug/app-debug.apk /workspace/installers/output/ConveyorIQ-mobile.apk
+./gradlew :app:assembleRelease --no-daemon
+cp -f app/build/outputs/apk/release/app-release.apk /workspace/installers/output/ConveyorIQ-mobile.apk
 '@
 
     docker run --rm `
+        -e "CIQ_KEYSTORE_PATH=/keys/conveyoriq-release.jks" `
+        -e "CIQ_KEYSTORE_PASSWORD=$($Creds.storePassword)" `
+        -e "CIQ_KEY_ALIAS=$($Creds.alias)" `
+        -e "CIQ_KEY_PASSWORD=$($Creds.keyPassword)" `
+        -v "${KeyDir}:/keys:ro" `
         -v "${RepoRoot}:/workspace" `
         -v "conveyoriq-gradle-cache:/root/.gradle" `
         ghcr.io/cirruslabs/android-sdk:35 `
         bash -lc $BuildCmd
-    if ($LASTEXITCODE -ne 0) { throw "Gradle APK build failed" }
+    if ($LASTEXITCODE -ne 0) { throw "Gradle release APK build failed" }
 
     $MobilePkg = Get-Content (Join-Path $RepoRoot "mobile\package.json") -Raw | ConvertFrom-Json
     $Version = $MobilePkg.version
@@ -95,7 +154,7 @@ cp -f app/build/outputs/apk/debug/app-debug.apk /workspace/installers/output/Con
     $ManifestJson = $Manifest | ConvertTo-Json -Depth 4
     [System.IO.File]::WriteAllText($ManifestPath, $ManifestJson, [System.Text.UTF8Encoding]::new($false))
 
-    Write-Host "Built APK: $ApkVersionedDst ($ApkSize bytes, sha256=$ApkHash)"
+    Write-Host "Built release-signed APK: $ApkVersionedDst ($ApkSize bytes, sha256=$ApkHash)"
     Write-Host "Updated manifest: $ManifestPath"
 }
 finally {

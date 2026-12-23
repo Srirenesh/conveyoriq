@@ -34,14 +34,10 @@ export interface UpdateCheckResult {
 
 interface NativeAppUpdaterPlugin {
   getAppVersion: () => Promise<{ versionName: string; versionCode: number; packageName: string }>;
-  downloadAndInstall: (options: {
+  openUpdateUrl: (options: {
     url: string;
-    sha256?: string;
-  }) => Promise<{ status: string; message: string; sha256?: string }>;
-  addListener: (
-    eventName: 'downloadProgress',
-    listenerFunc: (data: UpdateProgressEvent) => void,
-  ) => Promise<{ remove: () => Promise<void> }>;
+    expectedOrigin?: string;
+  }) => Promise<{ status: string; message: string }>;
 }
 
 function getNativeUpdater(): NativeAppUpdaterPlugin | null {
@@ -88,7 +84,7 @@ export async function getInstalledVersion(): Promise<string> {
       // fall through to bundled constant
     }
   }
-  return typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.3.0';
+  return typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.3.1';
 }
 
 export async function checkForAppUpdate(serverUrl: string): Promise<UpdateCheckResult> {
@@ -110,7 +106,12 @@ export async function checkForAppUpdate(serverUrl: string): Promise<UpdateCheckR
       ? 'windows'
       : 'web';
   const artifact = platform === 'windows' ? latest.windows : latest.android;
-  const updateAvailable = artifact.available && isNewerVersion(latest.version, installedVersion);
+  const safePath =
+    typeof artifact.download_path === 'string' &&
+    artifact.download_path.startsWith('/api/v1/updates/') &&
+    !artifact.download_path.includes('..');
+  const updateAvailable =
+    artifact.available && safePath && isNewerVersion(latest.version, installedVersion);
 
   return {
     installedVersion,
@@ -124,27 +125,30 @@ export async function checkForAppUpdate(serverUrl: string): Promise<UpdateCheckR
 export async function installAppUpdate(
   serverUrl: string,
   check: UpdateCheckResult,
-  onProgress?: (event: UpdateProgressEvent) => void,
+  _onProgress?: (event: UpdateProgressEvent) => void,
 ): Promise<{ status: string; message: string }> {
-  const base = serverUrl.replace(/\/+$/, '');
-  const downloadUrl = `${base}${check.artifact.download_path}`;
-  const native = getNativeUpdater();
-
-  if (native && check.platform === 'android') {
-    const handle = onProgress
-      ? await native.addListener('downloadProgress', onProgress)
-      : null;
-    try {
-      return await native.downloadAndInstall({
-        url: downloadUrl,
-        sha256: check.artifact.sha256 ?? undefined,
-      });
-    } finally {
-      await handle?.remove();
-    }
+  if (
+    !check.artifact.download_path.startsWith('/api/v1/updates/') ||
+    check.artifact.download_path.includes('..')
+  ) {
+    throw new Error('Blocked untrusted update download path.');
   }
 
-  // Browser / desktop fallback: download the installer directly
+  const baseUrl = new URL(serverUrl.trim());
+  if (baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') {
+    throw new Error('Invalid server protocol for update download.');
+  }
+  const downloadUrl = new URL(check.artifact.download_path, baseUrl.origin).toString();
+
+  const native = getNativeUpdater();
+  if (native && check.platform === 'android') {
+    return native.openUpdateUrl({
+      url: downloadUrl,
+      expectedOrigin: baseUrl.origin,
+    });
+  }
+
+  // Browser / desktop: trigger direct download from verified same-origin server URL
   const link = document.createElement('a');
   link.href = downloadUrl;
   link.download = check.artifact.filename || 'ConveyorIQ-update';
@@ -155,6 +159,6 @@ export async function installAppUpdate(
 
   return {
     status: 'download_started',
-    message: `Downloading ${check.artifact.filename || 'update installer'}...`,
+    message: `Downloading ${check.artifact.filename || 'update installer'} from verified server.`,
   };
 }
