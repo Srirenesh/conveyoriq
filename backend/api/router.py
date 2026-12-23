@@ -13,6 +13,7 @@ from api.enquiries import router as enquiries_router
 from api.health import router as health_router
 from api.projects import router as projects_router
 from api.supply import router as supply_router
+from api.updates import router as updates_router
 from api.users import router as users_router
 from api.workspace import router as workspace_router
 from api.ws import router as ws_router
@@ -32,5 +33,6 @@ api_router.include_router(ai_router)
 api_router.include_router(supply_router)
 api_router.include_router(commercial_router)
 api_router.include_router(audit_router)
+api_router.include_router(updates_router)
 api_router.include_router(workspace_router)
 api_router.include_router(ws_router)

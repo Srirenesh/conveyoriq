@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "ConveyorIQ Central Server"
-    app_version: str = "0.2.0"
+    app_version: str = "0.3.0"
     environment: str = Field(default="development", alias="CONVEYORIQ_ENV")
     debug: bool = Field(default=False, alias="CONVEYORIQ_DEBUG")
 
@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     bootstrap_admin_email: str = Field(default="admin@conveyoriq.com", alias="BOOTSTRAP_ADMIN_EMAIL")
     bootstrap_admin_password: str = Field(default="ChangeMe!ConveyorIQ1", alias="BOOTSTRAP_ADMIN_PASSWORD")
     central_storage_dir: str = Field(default="./storage", alias="CENTRAL_STORAGE_DIR")
+    releases_dir: str = Field(default="./releases", alias="RELEASES_DIR")
 
     ollama_base_url: str = Field(default="http://localhost:11434", alias="OLLAMA_BASE_URL")
     ollama_model: str = Field(default="qwen3.5:2b", alias="OLLAMA_MODEL")

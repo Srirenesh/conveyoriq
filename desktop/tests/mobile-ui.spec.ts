@@ -100,4 +100,39 @@ test.describe('ConveyorIQ Mobile UI', () => {
     await menuButton.click();
     await expect(page.getByRole('button', { name: /Sign Out/i })).toBeVisible();
   });
+
+  test('displays in-app update notification banner when server has newer version', async ({ page }) => {
+    await page.route('**/api/v1/updates/latest', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          version: '9.9.9',
+          version_code: 99,
+          release_notes: ['New mobile dashboard improvements'],
+          android: {
+            available: true,
+            filename: 'ConveyorIQ-mobile-9.9.9.apk',
+            size_bytes: 4_500_000,
+            sha256: 'abc123',
+            download_path: '/api/v1/updates/android/download',
+          },
+          windows: {
+            available: false,
+            filename: null,
+            size_bytes: 0,
+            sha256: null,
+            download_path: '/api/v1/updates/windows/download',
+          },
+        }),
+      });
+    });
+
+    await page.goto('/#/login');
+    await expect(page.getByRole('status', { name: /Launching ConveyorIQ/i })).toBeHidden({ timeout: 5000 });
+    const dialog = page.getByRole('dialog', { name: /ConveyorIQ app update available/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/Update Available: v9\.9\.9/i)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Update Now/i })).toBeVisible();
+  });
 });

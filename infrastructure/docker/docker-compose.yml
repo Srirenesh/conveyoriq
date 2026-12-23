@@ -53,6 +53,7 @@ services:
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-ChangeMe!ConveyorIQ1}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173","app://conveyoriq","null"]}
       CENTRAL_STORAGE_DIR: /data/storage
+      RELEASES_DIR: /releases
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:2b}
     ports:
@@ -62,6 +63,7 @@ services:
     volumes:
       - central_storage:/data/storage
       - ../../cad-worker:/cad-worker:ro
+      - ../../installers/output:/releases:ro
 
 volumes:
   pg_data:

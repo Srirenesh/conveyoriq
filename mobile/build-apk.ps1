@@ -1,6 +1,11 @@
 param(
     [switch]$SkipWebBuild,
-    [string]$LanIp
+    [string]$LanIp,
+    [string[]]$ReleaseNotes = @(
+        "In-app update notification banner with live download progress and Update Now button.",
+        "SHA-256 verified APK download and native Android package installer launch.",
+        "Manual Check for Updates card in Settings for mobile and desktop."
+    )
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,10 +56,47 @@ cp -f app/build/outputs/apk/debug/app-debug.apk /workspace/installers/output/Con
 
     $MobilePkg = Get-Content (Join-Path $RepoRoot "mobile\package.json") -Raw | ConvertFrom-Json
     $Version = $MobilePkg.version
-    $ApkDst = Join-Path $RepoRoot "installers\output\ConveyorIQ-mobile.apk"
-    $ApkVersionedDst = Join-Path $RepoRoot "installers\output\ConveyorIQ-mobile-$Version.apk"
+    $GradleText = Get-Content (Join-Path $RepoRoot "mobile\android\app\build.gradle") -Raw
+    $VersionCode = 0
+    if ($GradleText -match 'versionCode\s+(\d+)') {
+        $VersionCode = [int]$Matches[1]
+    }
+
+    $OutputDir = Join-Path $RepoRoot "installers\output"
+    $ApkDst = Join-Path $OutputDir "ConveyorIQ-mobile.apk"
+    $ApkVersionedDst = Join-Path $OutputDir "ConveyorIQ-mobile-$Version.apk"
     Copy-Item -Force $ApkDst $ApkVersionedDst
-    Write-Host "Built APK: $ApkVersionedDst ($((Get-Item $ApkVersionedDst).Length) bytes)"
+    $ApkHash = (Get-FileHash -Algorithm SHA256 $ApkVersionedDst).Hash.ToLowerInvariant()
+    $ApkSize = (Get-Item $ApkVersionedDst).Length
+
+    $ExePath = Join-Path $OutputDir "ConveyorIQ Setup $Version.exe"
+    $ExeName = $null
+    $ExeHash = $null
+    $ExeSize = 0
+    if (Test-Path $ExePath) {
+        $ExeName = (Get-Item $ExePath).Name
+        $ExeHash = (Get-FileHash -Algorithm SHA256 $ExePath).Hash.ToLowerInvariant()
+        $ExeSize = (Get-Item $ExePath).Length
+    }
+
+    $Manifest = [ordered]@{
+        version = $Version
+        version_code = $VersionCode
+        released_at = (Get-Date).ToUniversalTime().ToString("o")
+        release_notes = $ReleaseNotes
+        apk_file = "ConveyorIQ-mobile-$Version.apk"
+        apk_sha256 = $ApkHash
+        apk_size_bytes = $ApkSize
+        windows_file = $ExeName
+        windows_sha256 = $ExeHash
+        windows_size_bytes = $ExeSize
+    }
+    $ManifestPath = Join-Path $OutputDir "latest.json"
+    $ManifestJson = $Manifest | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText($ManifestPath, $ManifestJson, [System.Text.UTF8Encoding]::new($false))
+
+    Write-Host "Built APK: $ApkVersionedDst ($ApkSize bytes, sha256=$ApkHash)"
+    Write-Host "Updated manifest: $ManifestPath"
 }
 finally {
     Remove-Item Env:\VITE_LAN_SERVER_URL -ErrorAction SilentlyContinue

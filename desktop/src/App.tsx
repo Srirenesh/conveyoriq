@@ -4,6 +4,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { DesktopShell } from '@/components/layout/DesktopShell';
 import { LaunchSplash } from '@/components/ui/LaunchSplash';
+import { UpdateNotifier } from '@/components/ui/UpdateNotifier';
 import { AiAssistantPage } from '@/pages/AiAssistantPage';
 import { ApprovalsPage } from '@/pages/ApprovalsPage';
 import { BomPage } from '@/pages/BomPage';
@@ -137,6 +138,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       {!splashDismissed && <LaunchSplash fadingOut={splashFading} />}
+      <UpdateNotifier />
       <HashRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

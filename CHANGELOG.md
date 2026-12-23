@@ -2,6 +2,17 @@
 
 All notable releases and engineering platform updates are documented here.
 
+## [0.3.0] - 2026-12-24
+
+### Added
+- **In-App Updates for Mobile APK & Desktop**:
+  - Central server release endpoints (`GET /api/v1/updates/latest`, `GET /api/v1/updates/android/download`, `GET /api/v1/updates/windows/download`) reading `installers/output/latest.json` with SHA-256 verification headers.
+  - Native Android Capacitor plugin (`AppUpdaterPlugin.java`) that reads installed `PackageInfo.versionName`, downloads the updated APK with live progress events, verifies SHA-256 checksum, requests install permission if needed, and launches the native Android package installer via `FileProvider`.
+  - Floating in-app `UpdateNotifier` banner (with expandable What's New notes, live progress bar, **Update Now**, and **Later**) plus manual **Check for Updates** card in **Settings**.
+  - `mobile/build-apk.ps1` now automatically generates `installers/output/latest.json` with SHA-256 checksums for mobile and Windows artifacts.
+
+---
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

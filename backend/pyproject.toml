@@ -1,6 +1,6 @@
 [project]
 name = "conveyoriq-backend"
-version = "0.2.0"
+version = "0.3.0"
 description = "ConveyorIQ central FastAPI server and engineering calculation packages"
 requires-python = ">=3.11"
 dependencies = [

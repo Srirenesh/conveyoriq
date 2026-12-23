@@ -1,8 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderOpen, RefreshCw, Save, Settings2, Terminal, Trash2, Wifi, WifiOff } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  FolderOpen,
+  RefreshCw,
+  Save,
+  Settings2,
+  Terminal,
+  Trash2,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
 
 import { apiClient, ApiError } from '@/services/apiClient';
+import {
+  checkForAppUpdate,
+  installAppUpdate,
+  type UpdateCheckResult,
+  type UpdateProgressEvent,
+} from '@/services/appUpdater';
 import {
   deleteOfflineDraft,
   listOfflineDrafts,
@@ -32,6 +48,50 @@ export function SettingsPage() {
   const [showWorkerDetails, setShowWorkerDetails] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [updateCheck, setUpdateCheck] = useState<UpdateCheckResult | null>(null);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgressEvent | null>(null);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateErr, setUpdateErr] = useState<string | null>(null);
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateErr(null);
+    setUpdateMsg(null);
+    try {
+      const result = await checkForAppUpdate(serverUrl);
+      setUpdateCheck(result);
+      if (!result.updateAvailable) {
+        setUpdateMsg(`You are on the latest version (v${result.installedVersion}).`);
+      }
+    } catch (err) {
+      setUpdateErr(err instanceof Error ? err.message : 'Unable to check for updates.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!updateCheck) return;
+    setInstallingUpdate(true);
+    setUpdateErr(null);
+    setUpdateMsg(null);
+    setUpdateProgress({
+      stage: 'downloading',
+      percent: 0,
+      receivedBytes: 0,
+      totalBytes: updateCheck.artifact.size_bytes,
+    });
+    try {
+      const res = await installAppUpdate(serverUrl, updateCheck, (ev) => setUpdateProgress(ev));
+      setUpdateMsg(res.message);
+    } catch (err) {
+      setUpdateErr(err instanceof Error ? err.message : 'Failed to install update.');
+    } finally {
+      setInstallingUpdate(false);
+    }
+  };
 
   const canViewAudit = user?.role === 'Administrator' || user?.role === 'Management';
   const canEditCentralSettings = user?.role === 'Administrator' || user?.role === 'Management';
@@ -198,7 +258,7 @@ export function SettingsPage() {
               <h1 className="text-sm font-semibold text-steel-900">General Software Settings</h1>
             </div>
             <span className="font-mono text-[11px] text-steel-500">
-              v{appInfoQuery.data?.version ?? '0.2.0'} ({appInfoQuery.data?.platform ?? 'win32'})
+              v{appInfoQuery.data?.version ?? '0.3.0'} ({appInfoQuery.data?.platform ?? 'win32'})
             </span>
           </div>
 
@@ -381,6 +441,80 @@ export function SettingsPage() {
       </div>
 
       <div className="space-y-4 xl:col-span-6">
+        <Card className="p-4 text-xs">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-steel-200 pb-2">
+            <h2 className="text-sm font-semibold text-steel-900">App Updates</h2>
+            <Badge tone={updateCheck?.updateAvailable ? 'green' : 'blue'}>
+              Installed: v{updateCheck?.installedVersion ?? (appInfoQuery.data?.version ?? __APP_VERSION__)}
+            </Badge>
+          </div>
+          <p className="text-steel-600">
+            Check your central server for newer ConveyorIQ mobile APK or desktop updates and install them directly.
+          </p>
+          {updateCheck && (
+            <div className="mt-2.5 rounded border border-steel-200 bg-steel-50 p-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-steel-900">
+                  Latest Server Version: v{updateCheck.latest.version}
+                </span>
+                <Badge tone={updateCheck.updateAvailable ? 'green' : 'neutral'}>
+                  {updateCheck.updateAvailable ? 'Update Available' : 'Up to Date'}
+                </Badge>
+              </div>
+              {updateCheck.latest.release_notes.length > 0 && (
+                <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-steel-700">
+                  {updateCheck.latest.release_notes.map((n, i) => (
+                    <li key={i}>{n}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {installingUpdate && updateProgress && (
+            <div className="mt-2.5">
+              <div className="mb-1 flex items-center justify-between text-[11px] text-steel-700">
+                <span>
+                  {updateProgress.stage === 'verifying'
+                    ? 'Verifying SHA-256...'
+                    : updateProgress.stage === 'installing'
+                      ? 'Opening installer...'
+                      : 'Downloading...'}
+                </span>
+                <span className="tabular-nums">{updateProgress.percent}%</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-steel-200">
+                <div
+                  className="h-full rounded-full bg-accent-600 transition-all duration-150"
+                  style={{ width: `${Math.max(5, updateProgress.percent)}%` }}
+                />
+              </div>
+            </div>
+          )}
+          {updateMsg && <p className="mt-2 text-xs text-emerald-700">{updateMsg}</p>}
+          {updateErr && <p className="mt-2 text-xs text-red-600">{updateErr}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={checkingUpdate || installingUpdate}
+              onClick={() => void handleCheckUpdates()}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${checkingUpdate ? 'animate-spin' : ''}`} />
+              {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+            </Button>
+            {updateCheck?.updateAvailable && (
+              <Button
+                type="button"
+                disabled={installingUpdate}
+                onClick={() => void handleInstallUpdate()}
+              >
+                <ArrowDownToLine className="h-3.5 w-3.5" />
+                {installingUpdate ? 'Updating...' : `Update to v${updateCheck.latest.version}`}
+              </Button>
+            )}
+          </div>
+        </Card>
+
         <Card className="p-4 text-xs">
           <h2 className="mb-2 border-b border-steel-200 pb-2 text-sm font-semibold text-steel-900">
             Saved Workspace Drafts ({draftsQuery.data?.length ?? 0})
