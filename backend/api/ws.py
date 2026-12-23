@@ -1,14 +1,21 @@
 from datetime import UTC, datetime
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, status
 import jwt
+from sqlalchemy.orm import Session
 
+from app.database import get_db
 from app.security import decode_token
+from models.user import User
 
 router = APIRouter(tags=["websocket"])
 
 
 @router.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket, token: str | None = None) -> None:
+async def websocket_endpoint(
+    websocket: WebSocket,
+    token: str | None = None,
+    db: Session = Depends(get_db),
+) -> None:
     if not token:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
@@ -18,6 +25,12 @@ async def websocket_endpoint(websocket: WebSocket, token: str | None = None) -> 
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
     except jwt.PyJWTError:
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    user = db.get(User, payload.get("sub"))
+    token_ver = payload.get("ver")
+    if user is None or not user.is_active or (token_ver is not None and token_ver != user.version):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 

@@ -68,8 +68,21 @@ export class LocalStore {
   }
 
   updateConfig(partial: Partial<DesktopConfig>): DesktopConfig {
-    const next = { ...this.getConfig(), ...partial };
-    fs.writeFileSync(this.configPath, JSON.stringify(next, null, 2), 'utf-8');
+    const cleanedPartial: Partial<DesktopConfig> = { ...partial };
+    if (cleanedPartial.serverUrl !== undefined) {
+      let parsed: URL;
+      try {
+        parsed = new URL(cleanedPartial.serverUrl.trim());
+      } catch {
+        throw new Error('Invalid central server URL.');
+      }
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('Central server URL must use http:// or https://.');
+      }
+      cleanedPartial.serverUrl = parsed.toString().replace(/\/+$/, '');
+    }
+    const next = { ...this.getConfig(), ...cleanedPartial };
+    fs.writeFileSync(this.configPath, JSON.stringify(next, null, 2), { encoding: 'utf-8', mode: 0o600 });
     return next;
   }
 
@@ -77,10 +90,10 @@ export class LocalStore {
     const serialized = JSON.stringify(session);
     if (safeStorage.isEncryptionAvailable()) {
       const encrypted = safeStorage.encryptString(serialized);
-      fs.writeFileSync(this.sessionPath, encrypted);
+      fs.writeFileSync(this.sessionPath, encrypted, { mode: 0o600 });
       return;
     }
-    fs.writeFileSync(this.sessionPath, Buffer.from(serialized, 'utf-8'));
+    fs.writeFileSync(this.sessionPath, Buffer.from(serialized, 'utf-8'), { mode: 0o600 });
   }
 
   loadSession(): StoredSession | null {

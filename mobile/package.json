@@ -1,0 +1,17 @@
+{
+  "name": "@conveyoriq/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ConveyorIQ Android Capacitor mobile shell",
+  "scripts": {
+    "sync:android": "cap sync android",
+    "copy:android": "cap copy android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

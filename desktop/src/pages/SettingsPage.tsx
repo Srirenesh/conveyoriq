@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, RefreshCw, Save, Settings2, Terminal, Trash2, Wifi, WifiOff } from 'lucide-react';
 
 import { apiClient } from '@/services/apiClient';
+import { loadPlatformConfig, savePlatformConfig } from '@/services/platformStorage';
 import { useAppStore } from '@/stores/useAppStore';
 import { Badge, Button, Card, Input } from '@/components/ui/primitives';
 
@@ -35,7 +36,7 @@ export function SettingsPage() {
 
   const configQuery = useQuery({
     queryKey: ['desktop-config'],
-    queryFn: async () => (window.conveyorAPI ? window.conveyorAPI.getConfig() : null),
+    queryFn: () => loadPlatformConfig(),
   });
 
   const healthQuery = useQuery({
@@ -63,9 +64,9 @@ export function SettingsPage() {
   useEffect(() => {
     const cfg = configQuery.data;
     if (cfg) {
-      setUrlInput(cfg.serverUrl);
-      setPythonPath(cfg.pythonPath);
-      setFreecadPath(cfg.freecadPath);
+      if (cfg.serverUrl) setUrlInput(cfg.serverUrl);
+      if (cfg.pythonPath) setPythonPath(cfg.pythonPath);
+      if (cfg.freecadPath !== undefined) setFreecadPath(cfg.freecadPath);
       setOllamaUrl(cfg.ollamaUrl || '');
       setOllamaModel(cfg.ollamaModel || 'qwen3.5:2b');
       if (cfg.companyName) setCompanyName(cfg.companyName);
@@ -78,9 +79,10 @@ export function SettingsPage() {
   }, [configQuery.data]);
 
   const handleSave = async () => {
-    setServerUrl(urlInput);
-    await window.conveyorAPI?.updateConfig({
-      serverUrl: urlInput,
+    const cleanedUrl = urlInput.trim().replace(/\/+$/, '');
+    setServerUrl(cleanedUrl);
+    await savePlatformConfig({
+      serverUrl: cleanedUrl,
       pythonPath,
       freecadPath,
       ollamaUrl,

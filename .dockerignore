@@ -3,6 +3,11 @@ desktop/node_modules/
 desktop/dist/
 desktop/dist-electron/
 desktop/release/
+mobile/node_modules/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/.gradle/
+installers/output/
 backend/.venv/
 .venv/
 __pycache__/

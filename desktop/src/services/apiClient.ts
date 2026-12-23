@@ -17,6 +17,10 @@ import type {
   TechnicalSpecs,
   UserSummary,
 } from '@conveyoriq/shared';
+import {
+  clearPlatformSession,
+  savePlatformSession,
+} from '@/services/platformStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
 export class ApiError extends Error {
@@ -35,7 +39,7 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   refreshPromise = (async () => {
     const { serverUrl, refreshToken, setAuth, clearAuth } = useAppStore.getState();
     if (!refreshToken) {
-      await window.conveyorAPI?.clearSession();
+      await clearPlatformSession();
       clearAuth();
       return null;
     }
@@ -47,7 +51,7 @@ async function tryRefreshAccessToken(): Promise<string | null> {
         body: JSON.stringify({ refresh_token: refreshToken }),
       });
       if (!resp.ok) {
-        await window.conveyorAPI?.clearSession();
+        await clearPlatformSession();
         clearAuth();
         return null;
       }
@@ -57,7 +61,7 @@ async function tryRefreshAccessToken(): Promise<string | null> {
         refreshToken: data.refresh_token,
         user: data.user,
       });
-      await window.conveyorAPI?.saveSession({
+      await savePlatformSession({
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         username: data.user.username,

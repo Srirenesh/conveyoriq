@@ -23,6 +23,12 @@ import { SettingsPage } from '@/pages/SettingsPage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
 import { UsersPage } from '@/pages/UsersPage';
 import { apiClient } from '@/services/apiClient';
+import {
+  clearPlatformSession,
+  loadPlatformConfig,
+  loadPlatformSession,
+  savePlatformSession,
+} from '@/services/platformStorage';
 import { useAppStore } from '@/stores/useAppStore';
 
 const queryClient = new QueryClient({
@@ -50,44 +56,42 @@ export function App() {
     let active = true;
     async function init() {
       try {
-        if (window.conveyorAPI) {
-          const cfg = await window.conveyorAPI.getConfig();
-          if (active) setServerUrl(cfg.serverUrl);
+        const cfg = await loadPlatformConfig();
+        if (active && cfg.serverUrl) setServerUrl(cfg.serverUrl);
 
-          const saved = await window.conveyorAPI.loadSession();
-          if (saved && active) {
-            useAppStore.setState({
-              accessToken: saved.accessToken,
-              refreshToken: saved.refreshToken,
-            });
+        const saved = await loadPlatformSession();
+        if (saved && active) {
+          useAppStore.setState({
+            accessToken: saved.accessToken,
+            refreshToken: saved.refreshToken,
+          });
+          try {
+            const user = await apiClient.me();
+            if (active) {
+              setAuth({
+                accessToken: saved.accessToken,
+                refreshToken: saved.refreshToken,
+                user,
+              });
+            }
+          } catch {
             try {
-              const user = await apiClient.me();
+              const refreshed = await apiClient.refresh(saved.refreshToken);
               if (active) {
                 setAuth({
-                  accessToken: saved.accessToken,
-                  refreshToken: saved.refreshToken,
-                  user,
+                  accessToken: refreshed.access_token,
+                  refreshToken: refreshed.refresh_token,
+                  user: refreshed.user,
+                });
+                await savePlatformSession({
+                  accessToken: refreshed.access_token,
+                  refreshToken: refreshed.refresh_token,
+                  username: refreshed.user.username,
                 });
               }
             } catch {
-              try {
-                const refreshed = await apiClient.refresh(saved.refreshToken);
-                if (active) {
-                  setAuth({
-                    accessToken: refreshed.access_token,
-                    refreshToken: refreshed.refresh_token,
-                    user: refreshed.user,
-                  });
-                  await window.conveyorAPI.saveSession({
-                    accessToken: refreshed.access_token,
-                    refreshToken: refreshed.refresh_token,
-                    username: refreshed.user.username,
-                  });
-                }
-              } catch {
-                await window.conveyorAPI.clearSession();
-                if (active) clearAuth();
-              }
+              await clearPlatformSession();
+              if (active) clearAuth();
             }
           }
         }
@@ -106,7 +110,7 @@ export function App() {
   if (!bootstrapped) {
     return (
       <div className="flex h-screen w-screen items-center justify-center bg-navy-950 text-xs text-steel-300">
-        Initializing ConveyorIQ Desktop...
+        Initializing ConveyorIQ...
       </div>
     );
   }

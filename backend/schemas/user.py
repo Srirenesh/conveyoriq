@@ -1,4 +1,6 @@
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.security import validate_password_strength
 
 
 class UserCreate(BaseModel):
@@ -10,6 +12,11 @@ class UserCreate(BaseModel):
     specialization: str | None = Field(default=None, max_length=120)
     is_active: bool = True
 
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, value: str) -> str:
+        return validate_password_strength(value)
+
 
 class UserUpdate(BaseModel):
     email: EmailStr | None = None
@@ -18,6 +25,13 @@ class UserUpdate(BaseModel):
     specialization: str | None = Field(default=None, max_length=120)
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def check_password_strength(cls, value: str | None) -> str | None:
+        if value is not None:
+            return validate_password_strength(value)
+        return value
 
 
 class RoleOut(BaseModel):

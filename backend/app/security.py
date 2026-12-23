@@ -10,6 +10,23 @@ from argon2.exceptions import VerifyMismatchError
 from app.config import get_settings
 
 _hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
+_DEFAULT_DEV_SECRET = "dev-only-change-me-in-production-32bytes-min"
+
+
+def is_default_secret(secret: str) -> bool:
+    return not secret or secret == _DEFAULT_DEV_SECRET or len(secret.encode("utf-8")) < 32
+
+
+def validate_password_strength(password: str) -> str:
+    if len(password) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if not any(ch.isupper() for ch in password):
+        raise ValueError("Password must include at least one uppercase letter.")
+    if not any(ch.islower() for ch in password):
+        raise ValueError("Password must include at least one lowercase letter.")
+    if not any(ch.isdigit() for ch in password):
+        raise ValueError("Password must include at least one number.")
+    return password
 
 
 def _signing_key() -> bytes | str:
@@ -36,6 +53,7 @@ def create_token(
     role: str,
     token_type: str,
     expires_delta: timedelta,
+    token_version: int | None = None,
 ) -> str:
     settings = get_settings()
     now = datetime.now(UTC)
@@ -47,26 +65,38 @@ def create_token(
         "iat": int(now.timestamp()),
         "exp": int((now + expires_delta).timestamp()),
     }
+    if token_version is not None:
+        payload["ver"] = token_version
     return jwt.encode(payload, _signing_key(), algorithm=settings.jwt_algorithm)
 
 
-def create_access_token(user_id: str, role: str) -> str:
+def create_access_token(
+    user_id: str,
+    role: str,
+    token_version: int | None = None,
+) -> str:
     settings = get_settings()
     return create_token(
         subject=user_id,
         role=role,
         token_type="access",
         expires_delta=timedelta(minutes=settings.access_token_expire_minutes),
+        token_version=token_version,
     )
 
 
-def create_refresh_token(user_id: str, role: str) -> str:
+def create_refresh_token(
+    user_id: str,
+    role: str,
+    token_version: int | None = None,
+) -> str:
     settings = get_settings()
     return create_token(
         subject=user_id,
         role=role,
         token_type="refresh",
         expires_delta=timedelta(days=settings.refresh_token_expire_days),
+        token_version=token_version,
     )
 
 

@@ -393,6 +393,11 @@ def upload_verified_local_step(
     settings = get_settings()
     cfg, project = _get_config_and_project(db, config_id)
     content = file.file.read(50 * 1024 * 1024 + 1)
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="STEP file exceeds 50 MB limit.",
+        )
     if not content or b"ISO-10303-21" not in content[:512]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

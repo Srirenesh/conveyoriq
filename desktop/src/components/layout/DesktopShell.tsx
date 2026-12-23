@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, PanelLeftClose, PanelLeftOpen, RefreshCw } from 'lucide-react';
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, RefreshCw, X } from 'lucide-react';
 
 import { NAVIGATION_ITEMS } from '@/features/navigation';
 import { apiClient } from '@/services/apiClient';
+import { clearPlatformSession } from '@/services/platformStorage';
 import { useAppStore } from '@/stores/useAppStore';
 import { Button, cn } from '@/components/ui/primitives';
 
@@ -14,6 +15,7 @@ export function DesktopShell() {
   const queryClient = useQueryClient();
   const isFetching = useIsFetching();
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const {
     user,
     accessToken,
@@ -85,7 +87,7 @@ export function DesktopShell() {
   }, [handleRefreshAll, toggleSidebar]);
 
   const handleLogout = async () => {
-    await window.conveyorAPI?.clearSession();
+    await clearPlatformSession();
     clearAuth();
     navigate('/login');
   };
@@ -98,16 +100,25 @@ export function DesktopShell() {
   ];
 
   return (
-    <div className="flex h-screen w-screen flex-col bg-steel-100 text-steel-900">
-      <div className="flex flex-1 overflow-hidden">
+    <div className="flex h-screen w-full flex-col bg-steel-100 text-steel-900">
+      <div className="relative flex flex-1 overflow-hidden">
+        {mobileMenuOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-navy-950/60 md:hidden"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+        )}
         <aside
           className={cn(
             'flex flex-col border-r border-navy-800 bg-navy-900 text-steel-200 transition-all duration-150',
-            sidebarCollapsed ? 'w-14' : 'w-60',
+            mobileMenuOpen
+              ? 'fixed inset-y-0 left-0 z-50 w-64 shadow-2xl md:static md:z-auto md:shadow-none'
+              : 'hidden md:flex',
+            !mobileMenuOpen && (sidebarCollapsed ? 'md:w-14' : 'md:w-60'),
           )}
         >
           <div className="flex h-11 items-center justify-between border-b border-navy-800 px-3">
-            {!sidebarCollapsed && (
+            {(!sidebarCollapsed || mobileMenuOpen) && (
               <div className="flex items-center gap-2">
                 <div className="flex h-6 w-6 items-center justify-center rounded bg-accent-600 text-xs font-bold text-white">
                   CIQ
@@ -120,11 +131,17 @@ export function DesktopShell() {
             )}
             <button
               type="button"
-              onClick={toggleSidebar}
-              title="Toggle sidebar (Ctrl+B)"
+              onClick={() => (mobileMenuOpen ? setMobileMenuOpen(false) : toggleSidebar())}
+              title={mobileMenuOpen ? 'Close navigation menu' : 'Toggle sidebar (Ctrl+B)'}
               className="rounded p-1 text-steel-400 hover:bg-navy-800 hover:text-white"
             >
-              {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4" />
+              ) : sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
             </button>
           </div>
 
@@ -133,7 +150,7 @@ export function DesktopShell() {
               const items = NAVIGATION_ITEMS.filter((i) => i.section === group.key);
               return (
                 <div key={group.key} className="mb-3">
-                  {!sidebarCollapsed && (
+                  {(!sidebarCollapsed || mobileMenuOpen) && (
                     <div className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-wider text-steel-500">
                       {group.title}
                     </div>
@@ -146,7 +163,10 @@ export function DesktopShell() {
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => navigate(item.path)}
+                          onClick={() => {
+                            navigate(item.path);
+                            setMobileMenuOpen(false);
+                          }}
                           title={item.label}
                           className={cn(
                             'flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-left text-xs font-medium transition-colors',
@@ -156,7 +176,9 @@ export function DesktopShell() {
                           )}
                         >
                           <Icon className="h-4 w-4 shrink-0" />
-                          {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                          {(!sidebarCollapsed || mobileMenuOpen) && (
+                            <span className="truncate">{item.label}</span>
+                          )}
                         </button>
                       );
                     })}
@@ -167,7 +189,7 @@ export function DesktopShell() {
           </nav>
 
           <div className="border-t border-navy-800 p-2">
-            {!sidebarCollapsed && user && (
+            {(!sidebarCollapsed || mobileMenuOpen) && user && (
               <div className="mb-2 rounded bg-navy-850 px-2.5 py-2">
                 <div className="truncate text-xs font-semibold text-white">{user.full_name}</div>
                 <div className="truncate text-[11px] text-steel-300">{user.role}</div>
@@ -182,13 +204,22 @@ export function DesktopShell() {
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-xs text-steel-300 hover:bg-navy-800 hover:text-white"
             >
               <LogOut className="h-4 w-4 shrink-0" />
-              {!sidebarCollapsed && <span>Sign Out</span>}
+              {(!sidebarCollapsed || mobileMenuOpen) && <span>Sign Out</span>}
             </button>
           </div>
         </aside>
 
-        <div className="flex flex-1 flex-col overflow-hidden">
-          <header className="flex h-11 shrink-0 items-center justify-end border-b border-steel-300 bg-white px-3">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <header className="flex h-11 shrink-0 items-center justify-between border-b border-steel-300 bg-white px-3 md:justify-end">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="inline-flex items-center gap-1.5 rounded border border-steel-300 px-2 py-1 text-xs font-medium text-steel-800 hover:bg-steel-100 md:hidden"
+            >
+              <Menu className="h-4 w-4" />
+              <span>Menu</span>
+            </button>
             <Button
               size="sm"
               variant="outline"
@@ -201,17 +232,17 @@ export function DesktopShell() {
             </Button>
           </header>
 
-          <main className="flex-1 overflow-y-auto p-4">
+          <main className="flex-1 overflow-y-auto p-3 sm:p-4">
             <Outlet />
           </main>
         </div>
       </div>
 
       <footer className="flex h-6 items-center justify-between border-t border-navy-800 bg-navy-950 px-3 text-[11px] text-steel-400">
-        <div className="flex items-center gap-3">
+        <div className="hidden items-center gap-3 sm:flex">
           <span>Shortcuts: Ctrl+B Sidebar • Ctrl+R Refresh</span>
         </div>
-        <div className="tabular-nums">ConveyorIQ Desktop v0.1.0</div>
+        <div className="tabular-nums">ConveyorIQ v0.1.0</div>
       </footer>
     </div>
   );

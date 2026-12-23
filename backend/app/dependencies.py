@@ -41,6 +41,12 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account is inactive or does not exist.",
         )
+    token_ver = payload.get("ver")
+    if token_ver is not None and token_ver != user.version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session invalidated. Please sign in again.",
+        )
     return user
 
 

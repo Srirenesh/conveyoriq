@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron';
 import path from 'node:path';
 
 import { LocalStore, type DesktopConfig, type LocalDraft, type StoredSession } from './localStore';
@@ -26,7 +26,16 @@ function createMainWindow(): void {
   });
 
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
+  });
   mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    if (app.isPackaged) {
+      if (!targetUrl.startsWith('file://')) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (
       !targetUrl.startsWith('http://localhost:5173') &&
       !targetUrl.startsWith('http://127.0.0.1:5173') &&
@@ -143,6 +152,10 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(() => {
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionRequestHandler((_, __, callback) => {
+    callback(false);
+  });
   store = new LocalStore(app.getPath('userData'));
   registerIpcHandlers();
   createMainWindow();

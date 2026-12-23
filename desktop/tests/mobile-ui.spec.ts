@@ -1,0 +1,75 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('ConveyorIQ Mobile UI', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('renders login screen cleanly on Android phone viewport', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+
+    await page.goto('/#/login');
+    await expect(page.getByText('ConveyorIQ')).toBeVisible();
+    await expect(page.locator('input[name="serverUrl"]')).toBeVisible();
+    await expect(page.locator('input[name="username"]')).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Sign In to Central Server/i })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  test('opens mobile navigation drawer when authenticated', async ({ page }) => {
+    await page.route('**/api/v1/auth/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'test-admin',
+          username: 'admin',
+          email: 'admin@conveyoriq.local',
+          full_name: 'Mobile Admin',
+          role: 'Administrator',
+          specialization: 'System Administration',
+          is_active: true,
+          created_at: '2026-01-01T00:00:00Z',
+        }),
+      });
+    });
+
+    await page.route('**/api/v1/**', async (route) => {
+      if (route.request().url().endsWith('/auth/me')) {
+        await route.fallback();
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([]),
+      });
+    });
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'conveyoriq.config.v1',
+        JSON.stringify({ serverUrl: 'http://192.168.1.7:8000' }),
+      );
+      window.localStorage.setItem(
+        'conveyoriq.session.v1',
+        JSON.stringify({
+          accessToken: 'test-access-token',
+          refreshToken: 'test-refresh-token',
+          username: 'admin',
+        }),
+      );
+    });
+
+    await page.goto('/#/');
+    const menuButton = page.getByRole('button', { name: /Open navigation menu/i });
+    await expect(menuButton).toBeVisible();
+    await menuButton.click();
+    await expect(page.getByRole('button', { name: /Sign Out/i })).toBeVisible();
+  });
+});

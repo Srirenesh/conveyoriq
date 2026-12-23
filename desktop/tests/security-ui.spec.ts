@@ -22,3 +22,12 @@ test('Application does not expose debug errors', async ({ page }) => {
 
   expect(errors).toHaveLength(0);
 });
+
+test('Unauthenticated access redirects to login and CSP restricts scripts', async ({ page }) => {
+  await page.goto('/#/users');
+  await expect(page).toHaveURL(/#\/login/);
+
+  const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("script-src 'self'");
+});
