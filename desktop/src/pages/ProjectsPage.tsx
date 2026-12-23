@@ -4,6 +4,7 @@ import { Download, FileUp, FolderKanban, GitBranch, Layers, Plus, Save, Trash2 }
 import type { DesignConfigurationSummary, ProjectSummary, TechnicalSpecs } from '@conveyoriq/shared';
 
 import { apiClient, ApiError, downloadApiFile } from '@/services/apiClient';
+import { saveOfflineDraft } from '@/services/platformStorage';
 import {
   TechnicalSpecsForm,
   createEmptyTechnicalSpecs,
@@ -195,13 +196,26 @@ export function ProjectsPage() {
 
   const handleSaveOfflineDraft = async () => {
     if (!selectedProject) return;
-    await window.conveyorAPI?.saveDraft({
-      id: `project_${selectedProject.project_code}`,
-      entityType: 'project',
-      title: `${selectedProject.project_code} — ${selectedProject.name}`,
-      payload: selectedProject as unknown as Record<string, unknown>,
-    });
-    setFeedback(`Saved offline workstation draft for ${selectedProject.project_code}.`);
+    const draftId = `project_${selectedProject.project_code}`;
+    const draftTitle = `${selectedProject.project_code} — ${selectedProject.name}`;
+    const payload = selectedProject as unknown as Record<string, unknown>;
+    try {
+      await apiClient.saveDraft(draftId, {
+        entity_type: 'project',
+        title: draftTitle,
+        payload,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['workspace-drafts'] });
+      setFeedback(`Saved draft for ${selectedProject.project_code} to PostgreSQL.`);
+    } catch {
+      await saveOfflineDraft({
+        id: draftId,
+        entityType: 'project',
+        title: draftTitle,
+        payload,
+      });
+      setFeedback(`Server offline — cached local draft for ${selectedProject.project_code}.`);
+    }
   };
 
   return (

@@ -8,11 +8,13 @@ test.describe('ConveyorIQ Mobile UI', () => {
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/#/login');
-    await expect(page.getByText('ConveyorIQ')).toBeVisible();
-    await expect(page.locator('input[name="serverUrl"]')).toBeVisible();
+    await expect(page.getByRole('status', { name: /Launching ConveyorIQ/i })).toBeVisible();
+    await expect(page.getByRole('status', { name: /Launching ConveyorIQ/i })).toBeHidden({ timeout: 5000 });
+    await expect(page.getByRole('heading', { name: 'ConveyorIQ' })).toBeVisible();
+    await expect(page.locator('input[name="serverUrl"]')).toHaveCount(0);
     await expect(page.locator('input[name="username"]')).toBeVisible();
     await expect(page.locator('input[type="password"]')).toBeVisible();
-    await expect(page.getByRole('button', { name: /Sign In to Central Server/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Sign In$/i })).toBeVisible();
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
@@ -40,8 +42,26 @@ test.describe('ConveyorIQ Mobile UI', () => {
     });
 
     await page.route('**/api/v1/**', async (route) => {
-      if (route.request().url().endsWith('/auth/me')) {
+      const url = route.request().url();
+      if (url.endsWith('/auth/me')) {
         await route.fallback();
+        return;
+      }
+      if (url.endsWith('/conveyor-types')) {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify([
+            {
+              id: 1,
+              code: 'belt',
+              name: 'Belt Conveyor',
+              description: 'Flat and troughed belt systems',
+              default_parameters: {},
+              is_active: true,
+            },
+          ]),
+        });
         return;
       }
       await route.fulfill({
@@ -67,6 +87,14 @@ test.describe('ConveyorIQ Mobile UI', () => {
     });
 
     await page.goto('/#/');
+    await expect(page.getByText('Belt Conveyor').first()).toBeVisible();
+    await expect(page.getByRole('navigation', { name: /Mobile quick navigation/i })).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
+
     const menuButton = page.getByRole('button', { name: /Open navigation menu/i });
     await expect(menuButton).toBeVisible();
     await menuButton.click();

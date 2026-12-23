@@ -7,6 +7,7 @@ from models.commercial import CostRate
 from models.conveyor_type import ConveyorType
 from models.role import Role
 from models.user import User
+from models.workspace import AppSetting
 
 DEFAULT_ROLES: list[dict] = [
     {
@@ -176,5 +177,8 @@ def seed_reference_data(db: Session) -> None:
                 is_active=True,
             )
         )
+
+    if db.get(AppSetting, "default") is None:
+        db.add(AppSetting(key="default"))
 
     db.commit()

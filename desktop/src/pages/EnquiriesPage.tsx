@@ -5,6 +5,7 @@ import { ArrowRightCircle, ClipboardList, Download, FileUp, Plus, Save, Trash2 }
 import type { EnquirySummary, TechnicalSpecs } from '@conveyoriq/shared';
 
 import { apiClient, ApiError, downloadApiFile } from '@/services/apiClient';
+import { saveOfflineDraft } from '@/services/platformStorage';
 import {
   TechnicalSpecsForm,
   createEmptyTechnicalSpecs,
@@ -111,13 +112,24 @@ export function EnquiriesPage() {
 
   const handleSaveOfflineDraft = async () => {
     const draftId = `enquiry_${Date.now()}`;
-    await window.conveyorAPI?.saveDraft({
-      id: draftId,
-      entityType: 'enquiry',
-      title: title || 'Untitled Enquiry Draft',
-      payload: { customerId, title, conveyorTypeCode, priority, specs },
-    });
-    setFeedback(`Saved local offline draft (${draftId}).`);
+    const draftPayload = { customerId, title, conveyorTypeCode, priority, specs };
+    try {
+      await apiClient.saveDraft(draftId, {
+        entity_type: 'enquiry',
+        title: title || 'Untitled Enquiry Draft',
+        payload: draftPayload,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['workspace-drafts'] });
+      setFeedback(`Saved enquiry draft to central database (${draftId}).`);
+    } catch {
+      await saveOfflineDraft({
+        id: draftId,
+        entityType: 'enquiry',
+        title: title || 'Untitled Enquiry Draft',
+        payload: draftPayload,
+      });
+      setFeedback(`Server offline — cached local draft (${draftId}).`);
+    }
   };
 
   return (

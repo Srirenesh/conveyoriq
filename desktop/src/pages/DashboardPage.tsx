@@ -15,9 +15,11 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-semibold text-steel-900">Engineering Operations Overview</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="text-base font-semibold text-steel-900 sm:text-lg">
+            Engineering Operations Overview
+          </h1>
           <p className="text-xs text-steel-500">
             Signed in as {user?.full_name} ({user?.role})
           </p>
@@ -25,6 +27,7 @@ export function DashboardPage() {
         <Button
           variant="outline"
           size="sm"
+          className="hidden sm:inline-flex"
           onClick={() => {
             typesQuery.refetch();
           }}
@@ -34,17 +37,42 @@ export function DashboardPage() {
         </Button>
       </div>
 
-      <Card className="p-4">
-        <div className="mb-3 flex items-center justify-between border-b border-steel-200 pb-2">
+      <Card className="p-3 sm:p-4">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-steel-200 pb-2">
           <h2 className="text-sm font-semibold text-steel-900">
-            Registered Conveyor Families (Central Catalogue)
+            Registered Conveyor Families
           </h2>
-          <span className="text-xs tabular-nums text-steel-500">
+          <span className="shrink-0 text-xs tabular-nums text-steel-500">
             {typesQuery.data?.length ?? 0} modules
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile card list so all details fit cleanly without awkward narrow table wrapping */}
+        <div className="space-y-2.5 sm:hidden">
+          {(typesQuery.data ?? []).map((ct) => (
+            <div key={ct.id} className="rounded-md border border-steel-200 bg-steel-50/70 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-steel-900">{ct.name}</div>
+                  <div className="font-mono text-[11px] uppercase tracking-wide text-steel-500">
+                    {ct.code}
+                  </div>
+                </div>
+                <Badge tone={ct.is_active ? 'green' : 'neutral'}>
+                  {ct.is_active ? 'Active' : 'Disabled'}
+                </Badge>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-steel-600">{ct.description}</p>
+            </div>
+          ))}
+          {typesQuery.isError && (
+            <p className="rounded border border-red-200 bg-red-50 p-3 text-xs text-red-600">
+              Unable to load conveyor types from central server.
+            </p>
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-steel-200 bg-steel-50 text-steel-600">

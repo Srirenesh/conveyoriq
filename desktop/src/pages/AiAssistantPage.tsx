@@ -127,9 +127,7 @@ export function AiAssistantPage() {
         <div className="flex items-center gap-2">
           <Bot className="h-4 w-4 text-accent-600" />
           <div>
-            <h1 className="text-sm font-semibold text-steel-900">
-              AI Design Assistant ({ollamaModel})
-            </h1>
+            <h1 className="text-sm font-semibold text-steel-900">AI Design Assistant</h1>
             <p className="text-[11px] text-steel-500">
               Natural-language requirement parser → structured JSON → deterministic engineering engine
             </p>
@@ -137,11 +135,11 @@ export function AiAssistantPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge tone={ollamaStatus?.available && ollamaStatus?.model_installed ? 'green' : 'amber'}>
-            Ollama: {ollamaStatus?.configured_model ?? ollamaModel}{' '}
+            AI Engine:{' '}
             {ollamaStatus?.available
               ? ollamaStatus.model_installed
                 ? 'Ready'
-                : 'Model Missing'
+                : 'Setup Required'
               : 'Offline'}
           </Badge>
           <Badge tone="blue">Engineer Approval Required</Badge>
@@ -194,7 +192,7 @@ export function AiAssistantPage() {
             <Button type="submit" className="w-full" disabled={interpretMutation.isPending}>
               <Send className="h-3.5 w-3.5" />
               {interpretMutation.isPending
-                ? `Interpreting with ${ollamaModel}...`
+                ? 'Interpreting...'
                 : 'Interpret & Run Deterministic Engine'}
             </Button>
           </form>

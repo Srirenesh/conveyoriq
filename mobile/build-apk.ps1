@@ -49,8 +49,12 @@ cp -f app/build/outputs/apk/debug/app-debug.apk /workspace/installers/output/Con
         bash -lc $BuildCmd
     if ($LASTEXITCODE -ne 0) { throw "Gradle APK build failed" }
 
+    $MobilePkg = Get-Content (Join-Path $RepoRoot "mobile\package.json") -Raw | ConvertFrom-Json
+    $Version = $MobilePkg.version
     $ApkDst = Join-Path $RepoRoot "installers\output\ConveyorIQ-mobile.apk"
-    Write-Host "Built APK: $ApkDst ($((Get-Item $ApkDst).Length) bytes)"
+    $ApkVersionedDst = Join-Path $RepoRoot "installers\output\ConveyorIQ-mobile-$Version.apk"
+    Copy-Item -Force $ApkDst $ApkVersionedDst
+    Write-Host "Built APK: $ApkVersionedDst ($((Get-Item $ApkVersionedDst).Length) bytes)"
 }
 finally {
     Remove-Item Env:\VITE_LAN_SERVER_URL -ErrorAction SilentlyContinue

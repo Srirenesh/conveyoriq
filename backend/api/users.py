@@ -143,6 +143,8 @@ def update_user(
 
     changed_fields: dict[str, str | bool] = {}
 
+    security_changed = False
+
     if payload.email is not None and payload.email != user.email:
         conflict = db.scalar(select(User).where(User.email == payload.email, User.id != user.id))
         if conflict is not None:
@@ -151,15 +153,22 @@ def update_user(
         changed_fields["email"] = payload.email
 
     if payload.full_name is not None:
-        user.full_name = payload.full_name
-        changed_fields["full_name"] = payload.full_name
+        user.full_name = payload.full_name.strip()
+        changed_fields["full_name"] = user.full_name
 
     if payload.role is not None:
         role = db.scalar(select(Role).where(Role.name == payload.role))
         if role is None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown role '{payload.role}'.")
-        user.role_id = role.id
-        changed_fields["role"] = role.name
+        if user.id == admin.id and role.id != user.role_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot change your own administrator role.",
+            )
+        if role.id != user.role_id:
+            user.role_id = role.id
+            changed_fields["role"] = role.name
+            security_changed = True
 
     if payload.specialization is not None:
         spec_val = payload.specialization.strip() or None
@@ -169,14 +178,18 @@ def update_user(
     if payload.is_active is not None:
         if user.id == admin.id and not payload.is_active:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot deactivate your own account.")
-        user.is_active = payload.is_active
-        changed_fields["is_active"] = payload.is_active
+        if user.is_active != payload.is_active:
+            user.is_active = payload.is_active
+            changed_fields["is_active"] = payload.is_active
+            security_changed = True
 
     if payload.password is not None:
         user.password_hash = hash_password(payload.password)
         changed_fields["password_reset"] = True
+        security_changed = True
 
-    user.version += 1
+    if security_changed:
+        user.version += 1
 
     record_audit_log(
         db,

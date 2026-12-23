@@ -1,0 +1,53 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Precision datum crosshair lines -->
+    <path
+        android:strokeColor="#1E293B"
+        android:strokeWidth="1.2"
+        android:pathData="M24,36 H84 M24,78 H84 M54,22 V30 M54,80 V88" />
+
+    <!-- Inclined precision conveyor rail -->
+    <path
+        android:strokeColor="#60A5FA"
+        android:strokeWidth="4.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M31,69 L47,40 H76" />
+
+    <!-- Main conveyor chassis -->
+    <path
+        android:fillColor="#0F172A"
+        android:strokeColor="#94A3B8"
+        android:strokeWidth="3.2"
+        android:pathData="M33,61 H75 A8,8 0 0 1 83,69 A8,8 0 0 1 75,77 H33 A8,8 0 0 1 25,69 A8,8 0 0 1 33,61 Z" />
+
+    <!-- Belt tension line -->
+    <path
+        android:strokeColor="#3B82F6"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M39,69 H69" />
+
+    <!-- Tail & drive pulleys -->
+    <path
+        android:fillColor="#0F172A"
+        android:strokeColor="#60A5FA"
+        android:strokeWidth="2.6"
+        android:pathData="M34,69 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0" />
+    <path
+        android:fillColor="#0F172A"
+        android:strokeColor="#60A5FA"
+        android:strokeWidth="2.6"
+        android:pathData="M74,69 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0" />
+
+    <!-- Datum drive node -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M76,40 m-4.8,0 a4.8,4.8 0 1,0 9.6,0 a4.8,4.8 0 1,0 -9.6,0" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M76,40 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+</vector>

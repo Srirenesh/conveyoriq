@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Download,
   FileCode2,
+  Maximize2,
+  Minimize2,
   Send,
   SlidersHorizontal,
   Trash2,
@@ -33,6 +35,7 @@ export function CadStudioPage() {
 
   const [selectedConfigId, setSelectedConfigId] = useState<string>(activeConfigId);
   const [activeView, setActiveView] = useState<StudioView>('3d');
+  const [isViewerFullscreen, setIsViewerFullscreen] = useState(false);
   const [ollamaUrl, setOllamaUrl] = useState('');
   const [ollamaModel, setOllamaModel] = useState('qwen3.5:2b');
 
@@ -62,6 +65,17 @@ export function CadStudioPage() {
     window.addEventListener('conveyoriq:refresh', loadConfig);
     return () => window.removeEventListener('conveyoriq:refresh', loadConfig);
   }, []);
+
+  useEffect(() => {
+    if (!isViewerFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsViewerFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isViewerFullscreen]);
 
   const projectsQuery = useQuery({
     queryKey: ['projects'],
@@ -537,9 +551,15 @@ export function CadStudioPage() {
           </Card>
 
           {/* Center Panel: 3D & 2D Dimensioned Drawing Views */}
-          <Card className="flex flex-col overflow-hidden p-3 xl:col-span-5">
+          <Card
+            className={
+              isViewerFullscreen
+                ? 'fixed inset-0 z-50 flex flex-col overflow-hidden rounded-none border-0 bg-white p-3 pt-[max(0.75rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]'
+                : 'flex flex-col overflow-hidden p-3 xl:col-span-5'
+            }
+          >
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-steel-200 pb-2">
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
                     ['3d', '3D Assembly'],
@@ -563,12 +583,41 @@ export function CadStudioPage() {
                   </button>
                 ))}
               </div>
-              <span className="font-mono text-[11px] text-steel-500">
-                {preview.configuration.project_code} / v{preview.configuration.version}
-              </span>
+              <div className="flex items-center gap-2">
+                {isViewerFullscreen && (
+                  <span className="hidden text-[11px] font-medium text-steel-600 sm:inline">
+                    {preview.measurements.geometry.overall_length_mm} ×{' '}
+                    {preview.measurements.geometry.overall_width_mm} mm •{' '}
+                    {preview.measurements.engineering.selected_motor_kw} kW
+                  </span>
+                )}
+                <span className="font-mono text-[11px] text-steel-500">
+                  {preview.configuration.project_code} / v{preview.configuration.version}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setIsViewerFullscreen((v) => !v)}
+                  title={isViewerFullscreen ? 'Exit fullscreen view (Esc)' : 'Maximize CAD drawing fullscreen'}
+                  aria-label={isViewerFullscreen ? 'Exit fullscreen view' : 'Maximize CAD drawing fullscreen'}
+                >
+                  {isViewerFullscreen ? (
+                    <>
+                      <Minimize2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Exit Fullscreen</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Fullscreen</span>
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
 
-            <div className="flex-1 overflow-hidden">
+            <div className="min-h-[380px] flex-1 overflow-hidden">
               {activeView === '3d' ? (
                 <Viewport3D
                   parts={preview.scene.parts_3d}

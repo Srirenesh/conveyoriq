@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { DesktopShell } from '@/components/layout/DesktopShell';
+import { LaunchSplash } from '@/components/ui/LaunchSplash';
 import { AiAssistantPage } from '@/pages/AiAssistantPage';
 import { ApprovalsPage } from '@/pages/ApprovalsPage';
 import { BomPage } from '@/pages/BomPage';
@@ -50,7 +51,29 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 export function App() {
   const [bootstrapped, setBootstrapped] = useState(false);
+  const [splashMinElapsed, setSplashMinElapsed] = useState(false);
+  const [splashFading, setSplashFading] = useState(false);
+  const [splashDismissed, setSplashDismissed] = useState(false);
   const { setServerUrl, setAuth, clearAuth, setConnectionState } = useAppStore();
+
+  useEffect(() => {
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const minTimer = window.setTimeout(() => {
+      setSplashMinElapsed(true);
+    }, reduced ? 200 : 1150);
+    return () => window.clearTimeout(minTimer);
+  }, []);
+
+  useEffect(() => {
+    if (!bootstrapped || !splashMinElapsed || splashDismissed) return;
+    setSplashFading(true);
+    const hideTimer = window.setTimeout(() => {
+      setSplashDismissed(true);
+    }, 300);
+    return () => window.clearTimeout(hideTimer);
+  }, [bootstrapped, splashMinElapsed, splashDismissed]);
 
   useEffect(() => {
     let active = true;
@@ -108,15 +131,12 @@ export function App() {
   }, [clearAuth, setAuth, setConnectionState, setServerUrl]);
 
   if (!bootstrapped) {
-    return (
-      <div className="flex h-screen w-screen items-center justify-center bg-navy-950 text-xs text-steel-300">
-        Initializing ConveyorIQ...
-      </div>
-    );
+    return <LaunchSplash fadingOut={false} />;
   }
 
   return (
     <QueryClientProvider client={queryClient}>
+      {!splashDismissed && <LaunchSplash fadingOut={splashFading} />}
       <HashRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />

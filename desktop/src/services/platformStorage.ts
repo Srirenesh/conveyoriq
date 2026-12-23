@@ -137,3 +137,58 @@ export async function clearPlatformSession(): Promise<void> {
     // ignore storage errors
   }
 }
+
+export interface OfflineDraftItem {
+  id: string;
+  entityType: string;
+  title: string;
+  payload: Record<string, unknown>;
+  updatedAt: string;
+}
+
+const OFFLINE_DRAFTS_KEY = 'conveyoriq.offline_drafts.v1';
+
+export async function listOfflineDrafts(): Promise<OfflineDraftItem[]> {
+  if (window.conveyorAPI) {
+    return window.conveyorAPI.listDrafts();
+  }
+  try {
+    const raw = window.localStorage.getItem(OFFLINE_DRAFTS_KEY);
+    return raw ? (JSON.parse(raw) as OfflineDraftItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function saveOfflineDraft(draft: {
+  id: string;
+  entityType: string;
+  title: string;
+  payload: Record<string, unknown>;
+}): Promise<OfflineDraftItem> {
+  if (window.conveyorAPI) {
+    return window.conveyorAPI.saveDraft(draft);
+  }
+  const entry: OfflineDraftItem = { ...draft, updatedAt: new Date().toISOString() };
+  try {
+    const existing = (await listOfflineDrafts()).filter((d) => d.id !== entry.id);
+    const next = [entry, ...existing];
+    window.localStorage.setItem(OFFLINE_DRAFTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota error
+  }
+  return entry;
+}
+
+export async function deleteOfflineDraft(draftId: string): Promise<void> {
+  if (window.conveyorAPI) {
+    await window.conveyorAPI.deleteDraft(draftId);
+    return;
+  }
+  try {
+    const next = (await listOfflineDrafts()).filter((d) => d.id !== draftId);
+    window.localStorage.setItem(OFFLINE_DRAFTS_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage error
+  }
+}

@@ -113,8 +113,22 @@ async function request<T>(path: string, options: RequestInit = {}, allowRetry = 
   if (!response.ok) {
     let detail = `HTTP ${response.status}`;
     try {
-      const errBody = (await response.json()) as { detail?: string };
-      if (errBody.detail) detail = errBody.detail;
+      const errBody = (await response.json()) as {
+        detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>;
+      };
+      if (typeof errBody.detail === 'string') {
+        detail = errBody.detail;
+      } else if (Array.isArray(errBody.detail) && errBody.detail.length > 0) {
+        detail = errBody.detail
+          .map((item) => {
+            const field = Array.isArray(item.loc)
+              ? item.loc.filter((part) => part !== 'body').join('.')
+              : '';
+            const msg = item.msg || 'Invalid value';
+            return field ? `${field}: ${msg}` : msg;
+          })
+          .join(' • ');
+      }
     } catch {
       // keep default HTTP status message
     }
@@ -589,6 +603,69 @@ export const apiClient = {
   deleteApproval: (id: string) => request<void>(`/approvals/${id}`, { method: 'DELETE' }),
   deleteProductionOrder: (id: string) =>
     request<void>(`/production/orders/${id}`, { method: 'DELETE' }),
+
+  // Central database-persisted workspace settings & drafts
+  getWorkspaceSettings: () =>
+    request<{
+      key: string;
+      company_name: string;
+      default_currency: string;
+      measurement_system: 'metric' | 'imperial';
+      confirm_before_delete: boolean;
+      default_ollama_model: string;
+      updated_at: string;
+    }>('/settings'),
+  updateWorkspaceSettings: (payload: {
+    company_name?: string;
+    default_currency?: string;
+    measurement_system?: 'metric' | 'imperial';
+    confirm_before_delete?: boolean;
+    default_ollama_model?: string;
+  }) =>
+    request<{
+      key: string;
+      company_name: string;
+      default_currency: string;
+      measurement_system: 'metric' | 'imperial';
+      confirm_before_delete: boolean;
+      default_ollama_model: string;
+      updated_at: string;
+    }>('/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  listDrafts: () =>
+    request<
+      Array<{
+        id: string;
+        entity_type: string;
+        title: string;
+        payload: Record<string, unknown>;
+        owner_id?: string | null;
+        owner_username: string;
+        created_at: string;
+        updated_at: string;
+      }>
+    >('/drafts'),
+  saveDraft: (
+    draftId: string,
+    payload: { entity_type: string; title: string; payload: Record<string, unknown> },
+  ) =>
+    request<{
+      id: string;
+      entity_type: string;
+      title: string;
+      payload: Record<string, unknown>;
+      owner_id?: string | null;
+      owner_username: string;
+      created_at: string;
+      updated_at: string;
+    }>(`/drafts/${encodeURIComponent(draftId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  deleteDraft: (draftId: string) =>
+    request<void>(`/drafts/${encodeURIComponent(draftId)}`, { method: 'DELETE' }),
 };
 
 export async function downloadApiFile(apiSubpath: string, filename: string): Promise<void> {

@@ -1,0 +1,39 @@
+# ConveyorIQ Changelog
+
+All notable releases and engineering platform updates are documented here.
+
+## [0.2.0] - 2026-12-23
+
+### Added
+- **Android Mobile APK (`@conveyoriq/mobile`)**:
+  - Capacitor Android build pipeline (`mobile/build-apk.ps1`) with automatic PC LAN IP discovery, cleartext LAN HTTP permissions, Android 15 safe-area insets (`MainActivity` + `values-v35/styles.xml`), and login **Test** / **Use PC LAN IP** controls.
+  - Responsive mobile UX with bottom 5-tab quick navigation, edge-swipe drawer gestures, swipe-to-dismiss drawer, pull-down-to-refresh gesture, and mobile card views on Dashboard & User Management.
+  - Custom ConveyorIQ precision bevelled emblem icon, Android adaptive launcher icon, and executive launch animation (`LaunchSplash` + `ConveyorLogo`).
+  - Cleaned up Login screen (removed exposed server URL/port fields from sign-in) and removed AI model name clutter from the AI Design Assistant header.
+  - Added full-screen maximize toggle (`Fullscreen` / `Exit Fullscreen` / `Esc`) in **CAD Design Studio** across the 3D Assembly viewport and all 2D orthographic drawings (`Top`, `Front`, `Side`, `General Arrangement`).
+- **Central PostgreSQL Workspace Persistence (Migration `0006_settings_and_drafts`)**:
+  - Persisted general software settings (`app_settings` table) and saved enquiry/project drafts (`workspace_drafts` table) in PostgreSQL across desktop and mobile clients (`GET/PATCH /api/v1/settings`, `GET/PUT/DELETE /api/v1/drafts`).
+- **Security Hardening**:
+  - Redis + in-memory login brute-force rate limiter (`429` + `Retry-After` + `auth.rate_limited` audit events).
+  - Password complexity enforcement (`>= 8` chars, uppercase, lowercase, digit) across account creation, password reset, and self-service `POST /api/v1/auth/change-password`.
+  - Token version (`ver`) revocation checks across REST API, refresh tokens, and WebSocket `/ws`.
+  - HTTP security headers middleware (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cache-Control: no-store` on sensitive endpoints).
+  - Hardened Electron `will-attach-webview`, runtime permission denial, packaged navigation lock, and `http:`/`https:` URL validation.
+
+### Fixed
+- **User Management (`UsersPage`, `apiClient`, `backend/api/users.py`)**:
+  - Properly formatted FastAPI `422` validation error arrays so errors display clearly instead of `[object Object]`.
+  - Surfaced field-level validation messages for Full Name, Email, and Password, replaced `.local` placeholder with valid `jane@conveyoriq.com`, and prevented self-role downgrade or unnecessary JWT invalidation when editing own specialization.
+  - Added inline Active/Disabled toggle, optional password reset, and in-app delete confirmation.
+
+### Verified Artifacts
+- Windows Desktop Installer: `installers/output/ConveyorIQ Setup 0.2.0.exe`
+- Android Mobile APK: `installers/output/ConveyorIQ-mobile-0.2.0.apk`
+
+---
+
+## [0.1.0] - 2026-12-17
+
+### Added
+- Initial Windows Electron desktop application + central FastAPI/PostgreSQL/Redis backend.
+- Full workflow across Customers, Enquiries, Projects, AI Design Assistant (`qwen3.5:2b`), Engineering Calculator, CAD Design Studio (FreeCAD STEP + DXF/STL/PDF), Component Catalogue, BOM, Inventory, Suppliers, Costing (with Material master & Profit/Loss reporting), Quotations, Approvals, Production, Reports, and Role Specializations.

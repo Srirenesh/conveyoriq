@@ -2,8 +2,13 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderOpen, RefreshCw, Save, Settings2, Terminal, Trash2, Wifi, WifiOff } from 'lucide-react';
 
-import { apiClient } from '@/services/apiClient';
-import { loadPlatformConfig, savePlatformConfig } from '@/services/platformStorage';
+import { apiClient, ApiError } from '@/services/apiClient';
+import {
+  deleteOfflineDraft,
+  listOfflineDrafts,
+  loadPlatformConfig,
+  savePlatformConfig,
+} from '@/services/platformStorage';
 import { useAppStore } from '@/stores/useAppStore';
 import { Badge, Button, Card, Input } from '@/components/ui/primitives';
 
@@ -26,8 +31,10 @@ export function SettingsPage() {
 
   const [showWorkerDetails, setShowWorkerDetails] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const canViewAudit = user?.role === 'Administrator' || user?.role === 'Management';
+  const canEditCentralSettings = user?.role === 'Administrator' || user?.role === 'Management';
 
   const appInfoQuery = useQuery({
     queryKey: ['app-info'],
@@ -37,6 +44,11 @@ export function SettingsPage() {
   const configQuery = useQuery({
     queryKey: ['desktop-config'],
     queryFn: () => loadPlatformConfig(),
+  });
+
+  const centralSettingsQuery = useQuery({
+    queryKey: ['workspace-settings'],
+    queryFn: () => apiClient.getWorkspaceSettings(),
   });
 
   const healthQuery = useQuery({
@@ -51,8 +63,32 @@ export function SettingsPage() {
   });
 
   const draftsQuery = useQuery({
-    queryKey: ['local-drafts'],
-    queryFn: async () => (window.conveyorAPI ? window.conveyorAPI.listDrafts() : []),
+    queryKey: ['workspace-drafts'],
+    queryFn: async () => {
+      const [remote, local] = await Promise.all([
+        apiClient.listDrafts().catch(() => []),
+        listOfflineDrafts(),
+      ]);
+      const seen = new Set(remote.map((d) => d.id));
+      return [
+        ...remote.map((d) => ({
+          id: d.id,
+          entityType: d.entity_type,
+          title: d.title,
+          updatedAt: d.updated_at,
+          source: 'PostgreSQL' as const,
+        })),
+        ...local
+          .filter((d) => !seen.has(d.id))
+          .map((d) => ({
+            id: d.id,
+            entityType: d.entityType,
+            title: d.title,
+            updatedAt: d.updatedAt,
+            source: 'Offline Cache' as const,
+          })),
+      ];
+    },
   });
 
   const auditQuery = useQuery({
@@ -78,7 +114,20 @@ export function SettingsPage() {
     }
   }, [configQuery.data]);
 
+  useEffect(() => {
+    const remote = centralSettingsQuery.data;
+    if (remote) {
+      setCompanyName(remote.company_name);
+      setDefaultCurrency(remote.default_currency);
+      setMeasurementSystem(remote.measurement_system);
+      setConfirmBeforeDelete(remote.confirm_before_delete);
+      if (remote.default_ollama_model) setOllamaModel(remote.default_ollama_model);
+    }
+  }, [centralSettingsQuery.data]);
+
   const handleSave = async () => {
+    setSaveError(null);
+    setSavedNotice(null);
     const cleanedUrl = urlInput.trim().replace(/\/+$/, '');
     setServerUrl(cleanedUrl);
     await savePlatformConfig({
@@ -92,8 +141,28 @@ export function SettingsPage() {
       measurementSystem,
       confirmBeforeDelete,
     });
+    if (canEditCentralSettings) {
+      try {
+        await apiClient.updateWorkspaceSettings({
+          company_name: companyName.trim() || 'ConveyorIQ Engineering',
+          default_currency: defaultCurrency,
+          measurement_system: measurementSystem,
+          confirm_before_delete: confirmBeforeDelete,
+          default_ollama_model: ollamaModel.trim() || 'qwen3.5:2b',
+        });
+        await queryClient.invalidateQueries({ queryKey: ['workspace-settings'] });
+        setSavedNotice('Settings saved to PostgreSQL & workstation.');
+      } catch (err) {
+        setSaveError(
+          err instanceof ApiError
+            ? `Saved locally, but database sync failed: ${err.message}`
+            : 'Saved locally, but central database sync failed.',
+        );
+      }
+    } else {
+      setSavedNotice('Workstation settings saved.');
+    }
     await queryClient.invalidateQueries({ queryKey: ['desktop-config'] });
-    setSavedNotice('Software & workstation settings saved.');
   };
 
   const handleBrowseFreeCAD = async () => {
@@ -112,8 +181,11 @@ export function SettingsPage() {
   };
 
   const handleDeleteDraft = async (id: string) => {
-    await window.conveyorAPI?.deleteDraft(id);
-    queryClient.invalidateQueries({ queryKey: ['local-drafts'] });
+    await Promise.all([
+      apiClient.deleteDraft(id).catch(() => undefined),
+      deleteOfflineDraft(id),
+    ]);
+    queryClient.invalidateQueries({ queryKey: ['workspace-drafts'] });
   };
 
   return (
@@ -126,7 +198,7 @@ export function SettingsPage() {
               <h1 className="text-sm font-semibold text-steel-900">General Software Settings</h1>
             </div>
             <span className="font-mono text-[11px] text-steel-500">
-              v{appInfoQuery.data?.version ?? '0.1.0'} ({appInfoQuery.data?.platform ?? 'win32'})
+              v{appInfoQuery.data?.version ?? '0.2.0'} ({appInfoQuery.data?.platform ?? 'win32'})
             </span>
           </div>
 
@@ -188,12 +260,13 @@ export function SettingsPage() {
               )}
             </div>
 
-            <div className="flex items-center justify-between pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <Button type="button" onClick={handleSave}>
                 <Save className="h-3.5 w-3.5" />
                 Save Software Settings
               </Button>
               {savedNotice && <span className="text-xs text-emerald-700">{savedNotice}</span>}
+              {saveError && <span className="text-xs text-red-600">{saveError}</span>}
             </div>
           </div>
         </Card>
@@ -310,7 +383,7 @@ export function SettingsPage() {
       <div className="space-y-4 xl:col-span-6">
         <Card className="p-4 text-xs">
           <h2 className="mb-2 border-b border-steel-200 pb-2 text-sm font-semibold text-steel-900">
-            Local Offline Drafts ({draftsQuery.data?.length ?? 0})
+            Saved Workspace Drafts ({draftsQuery.data?.length ?? 0})
           </h2>
           <div className="max-h-52 space-y-1.5 overflow-y-auto">
             {(draftsQuery.data ?? []).map((d) => (
@@ -318,7 +391,7 @@ export function SettingsPage() {
                 <div>
                   <div className="font-medium text-steel-900">{d.title}</div>
                   <div className="text-[10px] text-steel-500">
-                    {d.entityType} • {d.updatedAt.slice(0, 19).replace('T', ' ')}
+                    {d.entityType} • {d.source} • {d.updatedAt.slice(0, 19).replace('T', ' ')}
                   </div>
                 </div>
                 <Button size="sm" variant="outline" onClick={() => handleDeleteDraft(d.id)}>
@@ -327,7 +400,7 @@ export function SettingsPage() {
               </div>
             ))}
             {(draftsQuery.data?.length ?? 0) === 0 && (
-              <p className="text-steel-500">No local workstation drafts saved.</p>
+              <p className="text-steel-500">No workspace drafts saved in PostgreSQL.</p>
             )}
           </div>
         </Card>
