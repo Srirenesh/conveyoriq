@@ -258,7 +258,7 @@ export function SettingsPage() {
               <h1 className="text-sm font-semibold text-steel-900">General Software Settings</h1>
             </div>
             <span className="font-mono text-[11px] text-steel-500">
-              v{appInfoQuery.data?.version ?? '0.3.1'} ({appInfoQuery.data?.platform ?? 'win32'})
+              v{appInfoQuery.data?.version ?? '0.3.2'} ({appInfoQuery.data?.platform ?? 'win32'})
             </span>
           </div>
 

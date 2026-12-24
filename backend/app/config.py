@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "ConveyorIQ Central Server"
-    app_version: str = "0.3.1"
+    app_version: str = "0.3.2"
     environment: str = Field(default="development", alias="CONVEYORIQ_ENV")
     debug: bool = Field(default=False, alias="CONVEYORIQ_DEBUG")
 

@@ -24,7 +24,7 @@ import { ReportsPage } from '@/pages/ReportsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { SuppliersPage } from '@/pages/SuppliersPage';
 import { UsersPage } from '@/pages/UsersPage';
-import { apiClient } from '@/services/apiClient';
+import { apiClient, ApiError } from '@/services/apiClient';
 import {
   clearPlatformSession,
   loadPlatformConfig,
@@ -97,25 +97,60 @@ export function App() {
                 refreshToken: saved.refreshToken,
                 user,
               });
+              await savePlatformSession({
+                accessToken: saved.accessToken,
+                refreshToken: saved.refreshToken,
+                username: user.username,
+                user,
+              });
             }
-          } catch {
-            try {
-              const refreshed = await apiClient.refresh(saved.refreshToken);
-              if (active) {
-                setAuth({
-                  accessToken: refreshed.access_token,
-                  refreshToken: refreshed.refresh_token,
-                  user: refreshed.user,
-                });
-                await savePlatformSession({
-                  accessToken: refreshed.access_token,
-                  refreshToken: refreshed.refresh_token,
-                  username: refreshed.user.username,
+          } catch (meErr) {
+            const isAuthReject =
+              meErr instanceof ApiError && (meErr.status === 401 || meErr.status === 403);
+            if (isAuthReject) {
+              try {
+                const refreshed = await apiClient.refresh(saved.refreshToken);
+                if (active) {
+                  setAuth({
+                    accessToken: refreshed.access_token,
+                    refreshToken: refreshed.refresh_token,
+                    user: refreshed.user,
+                  });
+                  await savePlatformSession({
+                    accessToken: refreshed.access_token,
+                    refreshToken: refreshed.refresh_token,
+                    username: refreshed.user.username,
+                    user: refreshed.user,
+                  });
+                }
+              } catch (refreshErr) {
+                const refreshRejected =
+                  refreshErr instanceof ApiError &&
+                  (refreshErr.status === 401 || refreshErr.status === 403);
+                if (refreshRejected) {
+                  await clearPlatformSession();
+                  if (active) clearAuth();
+                } else if (active) {
+                  if (saved.user) {
+                    useAppStore.setState({
+                      accessToken: saved.accessToken,
+                      refreshToken: saved.refreshToken,
+                      user: saved.user,
+                    });
+                  }
+                  setConnectionState('offline');
+                }
+              }
+            } else if (active) {
+              // Transient network error (Wi-Fi waking up / server restarting): do NOT log out
+              if (saved.user) {
+                useAppStore.setState({
+                  accessToken: saved.accessToken,
+                  refreshToken: saved.refreshToken,
+                  user: saved.user,
                 });
               }
-            } catch {
-              await clearPlatformSession();
-              if (active) clearAuth();
+              setConnectionState('offline');
             }
           }
         }

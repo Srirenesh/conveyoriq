@@ -1,0 +1,76 @@
+param(
+    [switch]$Build,
+    [int]$DockerWaitSeconds = 120
+)
+
+$ErrorActionPreference = 'Stop'
+$ComposeDir = $PSScriptRoot
+$DockerExe = Join-Path $env:LOCALAPPDATA "Programs\DockerDesktop\Docker Desktop.exe"
+if (-not (Test-Path $DockerExe)) {
+    $DockerExe = "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+}
+
+function Test-DockerReady {
+    try {
+        docker info *> $null
+        return ($LASTEXITCODE -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+if (-not (Test-DockerReady)) {
+    if (Test-Path $DockerExe) {
+        Write-Host "Starting Docker Desktop..."
+        Start-Process -FilePath $DockerExe
+    } else {
+        throw "Docker Desktop executable not found. Start Docker Desktop manually."
+    }
+
+    $deadline = (Get-Date).AddSeconds($DockerWaitSeconds)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds 3
+        if (Test-DockerReady) { break }
+    }
+    if (-not (Test-DockerReady)) {
+        throw "Docker engine did not become ready within $DockerWaitSeconds seconds."
+    }
+}
+
+Push-Location $ComposeDir
+try {
+    $env:DOCKER_BUILDKIT = '0'
+    $env:COMPOSE_DOCKER_CLI_BUILD = '0'
+    if ($Build) {
+        docker compose up -d --build
+    } else {
+        docker compose up -d
+    }
+    if ($LASTEXITCODE -ne 0) { throw "docker compose up failed" }
+} finally {
+    Pop-Location
+}
+
+$healthDeadline = (Get-Date).AddSeconds(60)
+$healthy = $false
+while ((Get-Date) -lt $healthDeadline) {
+    try {
+        $resp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/health" -TimeoutSec 3
+        if ($resp.status -eq 'ok') {
+            $healthy = $true
+            break
+        }
+    } catch {
+        Start-Sleep -Seconds 2
+    }
+}
+
+if (-not $healthy) {
+    throw "ConveyorIQ API did not report healthy on port 8000 within 60 seconds."
+}
+
+$lanLine = (ipconfig | Select-String -Pattern "IPv4 Address.*:\s*(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)" | Select-Object -First 1)
+$lanIp = if ($lanLine -and $lanLine.Matches.Count -gt 0) { $lanLine.Matches[0].Groups[1].Value } else { "127.0.0.1" }
+Write-Host "ConveyorIQ central server is ONLINE."
+Write-Host "Local URL : http://localhost:8000/api/v1/health"
+Write-Host "Phone LAN : http://${lanIp}:8000/api/v1/health"

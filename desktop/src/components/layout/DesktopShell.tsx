@@ -13,12 +13,13 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
+  WifiOff,
   X,
 } from 'lucide-react';
 
 import { NAVIGATION_ITEMS } from '@/features/navigation';
-import { apiClient } from '@/services/apiClient';
-import { clearPlatformSession } from '@/services/platformStorage';
+import { apiClient, ApiError } from '@/services/apiClient';
+import { clearPlatformSession, savePlatformSession } from '@/services/platformStorage';
 import { useAppStore } from '@/stores/useAppStore';
 import { Button, cn } from '@/components/ui/primitives';
 
@@ -45,9 +46,12 @@ export function DesktopShell() {
     user,
     accessToken,
     refreshToken,
+    connectionState,
+    serverUrl,
     sidebarCollapsed,
     setAuth,
     setServerUrl,
+    setConnectionState,
     toggleSidebar,
     clearAuth,
   } = useAppStore();
@@ -67,10 +71,22 @@ export function DesktopShell() {
         accessToken && refreshToken
           ? apiClient
               .me()
-              .then((freshUser) => {
+              .then(async (freshUser) => {
                 setAuth({ accessToken, refreshToken, user: freshUser });
+                await savePlatformSession({
+                  accessToken,
+                  refreshToken,
+                  username: freshUser.username,
+                  user: freshUser,
+                });
               })
-              .catch(() => null)
+              .catch(async (err) => {
+                if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+                  await clearPlatformSession();
+                  clearAuth();
+                  navigate('/login');
+                }
+              })
           : Promise.resolve(null);
 
       window.dispatchEvent(new CustomEvent('conveyoriq:refresh'));
@@ -84,18 +100,48 @@ export function DesktopShell() {
     } finally {
       setIsRefreshing(false);
     }
-  }, [accessToken, queryClient, refreshToken, setAuth, setServerUrl]);
+  }, [accessToken, clearAuth, navigate, queryClient, refreshToken, setAuth, setServerUrl]);
 
   useEffect(() => {
-    const checkHealth = () => {
-      apiClient.health().catch(() => {
-        // apiClient automatically marks connectionState offline
-      });
+    let wasOffline = useAppStore.getState().connectionState === 'offline';
+
+    const checkHealth = async () => {
+      try {
+        await apiClient.health();
+        setConnectionState('online');
+        if (wasOffline) {
+          wasOffline = false;
+          void queryClient.refetchQueries({ type: 'active' });
+          window.dispatchEvent(new CustomEvent('conveyoriq:refresh'));
+        }
+      } catch {
+        wasOffline = true;
+        setConnectionState('offline');
+      }
     };
-    checkHealth();
-    const timer = setInterval(checkHealth, 20_000);
-    return () => clearInterval(timer);
-  }, []);
+
+    void checkHealth();
+    const intervalMs = connectionState === 'offline' ? 5_000 : 20_000;
+    const timer = window.setInterval(() => {
+      void checkHealth();
+    }, intervalMs);
+
+    const onOnline = () => {
+      void checkHealth();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void checkHealth();
+      }
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [connectionState, queryClient, setConnectionState]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -399,6 +445,32 @@ export function DesktopShell() {
             </div>
           </header>
 
+          {connectionState === 'offline' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <WifiOff className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                <span className="truncate">
+                  Server unreachable ({serverUrl}). Reconnecting automatically…
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isRefreshing}
+                onClick={() => void handleRefreshAll()}
+                className="h-7 border-amber-400 bg-white px-2.5 text-[11px] text-amber-900 hover:bg-amber-100"
+              >
+                <RefreshCw className={cn('h-3 w-3', isRefreshing && 'animate-spin')} />
+                {isRefreshing ? 'Retrying...' : 'Retry Now'}
+              </Button>
+            </div>
+          )}
+
           {pullDistance > 6 && (
             <div
               className="flex shrink-0 items-center justify-center gap-1.5 overflow-hidden bg-navy-900/5 text-xs font-medium text-navy-900 md:hidden"
@@ -463,7 +535,7 @@ export function DesktopShell() {
         <div className="flex items-center gap-3">
           <span>Shortcuts: Ctrl+B Sidebar • Ctrl+R Refresh</span>
         </div>
-        <div className="tabular-nums">ConveyorIQ v0.3.1</div>
+        <div className="tabular-nums">ConveyorIQ v0.3.2</div>
       </footer>
     </div>
   );

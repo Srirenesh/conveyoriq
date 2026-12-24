@@ -1,12 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useNavigate } from 'react-router-dom';
-import { Lock } from 'lucide-react';
+import { Lock, RefreshCw, Settings2, WifiOff } from 'lucide-react';
 
-import { apiClient, ApiError } from '@/services/apiClient';
-import { savePlatformSession } from '@/services/platformStorage';
+import { apiClient, ApiError, probeServerHealth } from '@/services/apiClient';
+import {
+  normalizeServerUrl,
+  savePlatformConfig,
+  savePlatformSession,
+} from '@/services/platformStorage';
 import { useAppStore } from '@/stores/useAppStore';
 import { ConveyorLogo } from '@/components/ui/ConveyorLogo';
 import { Button, Card, Input } from '@/components/ui/primitives';
@@ -20,8 +24,13 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { setAuth } = useAppStore();
+  const { serverUrl, setServerUrl, setAuth, setConnectionState } = useAppStore();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [serverUnreachable, setServerUnreachable] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [urlDraft, setUrlDraft] = useState(serverUrl);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   const {
     register,
@@ -35,8 +44,75 @@ export function LoginPage() {
     },
   });
 
+  useEffect(() => {
+    setUrlDraft(serverUrl);
+  }, [serverUrl]);
+
+  useEffect(() => {
+    if (!serverUnreachable) return;
+    let active = true;
+    const check = async () => {
+      const ok = await probeServerHealth(serverUrl, 4_000);
+      if (ok && active) {
+        setServerUnreachable(false);
+        setServerError(null);
+        setConnectionState('online');
+      }
+    };
+    const timer = window.setInterval(() => {
+      void check();
+    }, 5_000);
+    const onOnline = () => void check();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void check();
+    };
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [serverUnreachable, serverUrl, setConnectionState]);
+
+  const handleRetryConnection = async (targetUrl?: string) => {
+    setRetrying(true);
+    setUrlError(null);
+    const urlToTest = targetUrl ?? serverUrl;
+    try {
+      const ok = await probeServerHealth(urlToTest, 5_000);
+      if (ok) {
+        setServerUnreachable(false);
+        setServerError(null);
+        setShowServerConfig(false);
+        setConnectionState('online');
+      } else {
+        setServerUnreachable(true);
+        setConnectionState('offline');
+        setServerError(`Cannot reach central server at ${urlToTest}.`);
+      }
+    } finally {
+      setRetrying(false);
+    }
+  };
+
+  const handleSaveServerUrl = async () => {
+    setUrlError(null);
+    try {
+      const normalized = normalizeServerUrl(urlDraft);
+      await savePlatformConfig({ serverUrl: normalized });
+      setServerUrl(normalized);
+      setUrlDraft(normalized);
+      await handleRetryConnection(normalized);
+    } catch (err) {
+      setUrlError(err instanceof Error ? err.message : 'Enter a valid http:// or https:// URL.');
+    }
+  };
+
   const onSubmit = async (values: LoginFormValues) => {
     setServerError(null);
+    setServerUnreachable(false);
     try {
       const result = await apiClient.login(values.username, values.password);
       setAuth({
@@ -48,11 +124,15 @@ export function LoginPage() {
         accessToken: result.access_token,
         refreshToken: result.refresh_token,
         username: result.user.username,
+        user: result.user,
       });
       navigate('/');
     } catch (err) {
       if (err instanceof ApiError) {
         setServerError(err.message);
+        if (err.status === 0) {
+          setServerUnreachable(true);
+        }
       } else {
         setServerError('Authentication failed.');
       }
@@ -98,8 +178,65 @@ export function LoginPage() {
           </div>
 
           {serverError && (
-            <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {serverError}
+            <div className="space-y-2 rounded border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+              <div className="flex items-start gap-2">
+                {serverUnreachable && <WifiOff className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+                <div className="min-w-0">
+                  <div>{serverError}</div>
+                  {serverUnreachable && (
+                    <div className="mt-1 text-[11px] text-red-600">
+                      Make sure the ConveyorIQ server is running on your PC and your phone is on the same Wi-Fi.
+                    </div>
+                  )}
+                </div>
+              </div>
+              {serverUnreachable && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={retrying}
+                    onClick={() => void handleRetryConnection()}
+                    className="h-7 border-red-300 bg-white px-2.5 text-[11px] text-red-700 hover:bg-red-100"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${retrying ? 'animate-spin' : ''}`} />
+                    {retrying ? 'Checking...' : 'Retry Connection'}
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => setShowServerConfig((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-red-700 underline hover:text-red-900"
+                  >
+                    <Settings2 className="h-3 w-3" />
+                    {showServerConfig ? 'Hide server address' : 'Change server address'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {showServerConfig && (
+            <div className="space-y-2 rounded border border-steel-200 bg-steel-50 p-3 text-xs">
+              <label className="block font-medium text-steel-700">Central Server URL</label>
+              <div className="flex gap-2">
+                <Input
+                  name="serverUrl"
+                  value={urlDraft}
+                  onChange={(e) => setUrlDraft(e.target.value)}
+                  placeholder="http://192.168.1.7:8000"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={retrying}
+                  onClick={() => void handleSaveServerUrl()}
+                >
+                  Save
+                </Button>
+              </div>
+              {urlError && <p className="text-[11px] text-red-600">{urlError}</p>}
             </div>
           )}
 

@@ -84,7 +84,7 @@ export async function getInstalledVersion(): Promise<string> {
       // fall through to bundled constant
     }
   }
-  return typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.3.1';
+  return typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.3.2';
 }
 
 export async function checkForAppUpdate(serverUrl: string): Promise<UpdateCheckResult> {

@@ -2,6 +2,18 @@
 
 All notable releases and engineering platform updates are documented here.
 
+## [0.3.2] - 2026-12-24
+
+### Fixed
+- **Mobile Server Unreachable & Reconnect Resilience**:
+  - Added `AbortController` timeouts (`12s` API / `5s` health) and automatic exponential-backoff retries on idempotent requests (`GET`/`HEAD`) in `apiClient.ts` to absorb brief Wi-Fi wakeups and mobile network transitions.
+  - Stopped `App.tsx` and `tryRefreshAccessToken()` from clearing saved sessions on transient network errors (`status === 0`); sessions are now cleared only on explicit `401`/`403` rejections from the server, with cached user metadata keeping the app usable while reconnecting.
+  - Added automatic `5s` reconnect polling plus `online` and `visibilitychange` listeners in `DesktopShell.tsx`, paired with a live offline/reconnecting banner and **Retry Now** action.
+  - Kept the Login screen clean by default (no server URL/port box), and added **Retry Connection** plus an expandable **Change server address** recovery panel strictly when a connection error occurs.
+  - Added `infrastructure/docker/start-server.ps1` to start Docker Desktop (when stopped), launch PostgreSQL/Redis/FastAPI containers, and verify `http://<LAN-IP>:8000/api/v1/health`.
+
+---
+
 ## [0.3.1] - 2026-12-24
 
 ### Security

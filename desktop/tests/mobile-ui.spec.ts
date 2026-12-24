@@ -135,4 +135,60 @@ test.describe('ConveyorIQ Mobile UI', () => {
     await expect(dialog.getByText(/Update Available: v9\.9\.9/i)).toBeVisible();
     await expect(dialog.getByRole('button', { name: /Update Now/i })).toBeVisible();
   });
+
+  test('keeps session and shows reconnect banner on transient network failure', async ({ page }) => {
+    await page.route('**/api/v1/**', async (route) => {
+      await route.abort('failed');
+    });
+
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        'conveyoriq.config.v1',
+        JSON.stringify({ serverUrl: 'http://192.168.1.7:8000' }),
+      );
+      window.localStorage.setItem(
+        'conveyoriq.session.v1',
+        JSON.stringify({
+          accessToken: 'test-access-token',
+          refreshToken: 'test-refresh-token',
+          username: 'admin',
+          user: {
+            id: 'test-admin',
+            username: 'admin',
+            email: 'admin@conveyoriq.com',
+            full_name: 'Mobile Admin',
+            role: 'Administrator',
+            specialization: 'System Administration',
+            is_active: true,
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        }),
+      );
+    });
+
+    await page.goto('/#/');
+    await expect(page.getByRole('status', { name: /Launching ConveyorIQ/i })).toBeHidden({ timeout: 5000 });
+    await expect(page).not.toHaveURL(/#\/login/);
+    await expect(page.getByText(/Server unreachable/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Retry Now/i })).toBeVisible();
+  });
+
+  test('shows retry and expandable server address only when login cannot reach server', async ({ page }) => {
+    await page.route('**/api/v1/auth/login', async (route) => {
+      await route.abort('failed');
+    });
+
+    await page.goto('/#/login');
+    await expect(page.getByRole('status', { name: /Launching ConveyorIQ/i })).toBeHidden({ timeout: 5000 });
+    await expect(page.locator('input[name="serverUrl"]')).toHaveCount(0);
+
+    await page.locator('input[name="username"]').fill('admin');
+    await page.locator('input[type="password"]').fill('ValidPass123');
+    await page.getByRole('button', { name: /^Sign In$/i }).click();
+
+    await expect(page.getByText(/Cannot reach central server/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('button', { name: /Retry Connection/i })).toBeVisible();
+    await page.getByRole('button', { name: /Change server address/i }).click();
+    await expect(page.locator('input[name="serverUrl"]')).toBeVisible();
+  });
 });

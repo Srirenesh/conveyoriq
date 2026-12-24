@@ -1,3 +1,5 @@
+import type { UserSummary } from '@conveyoriq/shared';
+
 export interface PlatformConfig {
   serverUrl: string;
   pythonPath: string;
@@ -14,10 +16,12 @@ export interface PlatformSession {
   accessToken: string;
   refreshToken: string;
   username: string;
+  user?: UserSummary;
 }
 
 const CONFIG_STORAGE_KEY = 'conveyoriq.config.v1';
 const SESSION_STORAGE_KEY = 'conveyoriq.session.v1';
+const SESSION_USER_CACHE_KEY = 'conveyoriq.session_user.v1';
 
 export function isCapacitorNative(): boolean {
   if (typeof window === 'undefined') return false;
@@ -73,14 +77,20 @@ export async function loadPlatformConfig(): Promise<Partial<PlatformConfig>> {
   }
 }
 
+export function normalizeServerUrl(raw: string): string {
+  const trimmed = raw.trim();
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+  const parsed = new URL(withScheme);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('Server URL must use http:// or https://.');
+  }
+  return parsed.toString().replace(/\/+$/, '');
+}
+
 export async function savePlatformConfig(partial: Partial<PlatformConfig>): Promise<Partial<PlatformConfig>> {
   const cleaned: Partial<PlatformConfig> = { ...partial };
   if (cleaned.serverUrl !== undefined) {
-    const parsed = new URL(cleaned.serverUrl.trim());
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      throw new Error('Server URL must use http:// or https://.');
-    }
-    cleaned.serverUrl = parsed.toString().replace(/\/+$/, '');
+    cleaned.serverUrl = normalizeServerUrl(cleaned.serverUrl);
   }
   if (window.conveyorAPI) {
     return window.conveyorAPI.updateConfig(cleaned);
@@ -96,8 +106,18 @@ export async function savePlatformConfig(partial: Partial<PlatformConfig>): Prom
 }
 
 export async function loadPlatformSession(): Promise<PlatformSession | null> {
+  let cachedUser: UserSummary | undefined;
+  try {
+    const rawUser = window.localStorage.getItem(SESSION_USER_CACHE_KEY);
+    if (rawUser) cachedUser = JSON.parse(rawUser) as UserSummary;
+  } catch {
+    cachedUser = undefined;
+  }
+
   if (window.conveyorAPI) {
-    return window.conveyorAPI.loadSession();
+    const session = await window.conveyorAPI.loadSession();
+    if (!session) return null;
+    return { ...session, user: cachedUser };
   }
   try {
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
@@ -108,6 +128,7 @@ export async function loadPlatformSession(): Promise<PlatformSession | null> {
       accessToken: parsed.accessToken,
       refreshToken: parsed.refreshToken,
       username: parsed.username ?? '',
+      user: parsed.user ?? cachedUser,
     };
   } catch {
     return null;
@@ -115,8 +136,19 @@ export async function loadPlatformSession(): Promise<PlatformSession | null> {
 }
 
 export async function savePlatformSession(session: PlatformSession): Promise<void> {
+  try {
+    if (session.user) {
+      window.localStorage.setItem(SESSION_USER_CACHE_KEY, JSON.stringify(session.user));
+    }
+  } catch {
+    // ignore storage quota errors on restricted WebViews
+  }
   if (window.conveyorAPI) {
-    await window.conveyorAPI.saveSession(session);
+    await window.conveyorAPI.saveSession({
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      username: session.username,
+    });
     return;
   }
   try {
@@ -127,6 +159,11 @@ export async function savePlatformSession(session: PlatformSession): Promise<voi
 }
 
 export async function clearPlatformSession(): Promise<void> {
+  try {
+    window.localStorage.removeItem(SESSION_USER_CACHE_KEY);
+  } catch {
+    // ignore storage errors
+  }
   if (window.conveyorAPI) {
     await window.conveyorAPI.clearSession();
     return;

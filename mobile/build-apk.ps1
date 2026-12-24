@@ -2,10 +2,10 @@ param(
     [switch]$SkipWebBuild,
     [string]$LanIp,
     [string[]]$ReleaseNotes = @(
-        "Hardened release-signed APK (non-debuggable, v1+v2 signed) with private keystore outside git.",
-        "Removed REQUEST_INSTALL_PACKAGES permission to prevent Play Protect harmful-app flags.",
-        "Disabled Android app backup, WebView debugging/local file access, and global cleartext HTTP.",
-        "Added strict anti-phishing same-origin update URL checks and API CSP/HSTS headers."
+        "Added automatic request retries, timeouts, and background reconnect on phone wake/Wi-Fi switch.",
+        "Preserved signed-in sessions across transient network interruptions (only explicit 401/403 logs out).",
+        "Added live offline auto-reconnect banner with Retry Now and expandable Server Address recovery on Login errors.",
+        "Added infrastructure/docker/start-server.ps1 launcher to start Docker Desktop and verify LAN port 8000 health."
     )
 )
 

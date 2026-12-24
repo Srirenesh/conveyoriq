@@ -32,6 +32,44 @@ export class ApiError extends Error {
   }
 }
 
+const DEFAULT_TIMEOUT_MS = 12_000;
+const HEALTH_TIMEOUT_MS = 5_000;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  if (options.signal) {
+    if (options.signal.aborted) {
+      controller.abort();
+    } else {
+      options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+    }
+  }
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function probeServerHealth(serverUrl: string, timeoutMs = HEALTH_TIMEOUT_MS): Promise<boolean> {
+  const base = serverUrl.replace(/\/+$/, '');
+  try {
+    const resp = await fetchWithTimeout(`${base}/api/v1/health`, { cache: 'no-store' }, timeoutMs);
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
 let refreshPromise: Promise<string | null> | null = null;
 
 async function tryRefreshAccessToken(): Promise<string | null> {
@@ -45,14 +83,21 @@ async function tryRefreshAccessToken(): Promise<string | null> {
     }
     const base = serverUrl.replace(/\/+$/, '');
     try {
-      const resp = await fetch(`${base}/api/v1/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      });
-      if (!resp.ok) {
+      const resp = await fetchWithTimeout(
+        `${base}/api/v1/auth/refresh`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: refreshToken }),
+        },
+        DEFAULT_TIMEOUT_MS,
+      );
+      if (resp.status === 401 || resp.status === 403) {
         await clearPlatformSession();
         clearAuth();
+        return null;
+      }
+      if (!resp.ok) {
         return null;
       }
       const data = (await resp.json()) as AuthTokenResponse;
@@ -65,9 +110,11 @@ async function tryRefreshAccessToken(): Promise<string | null> {
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         username: data.user.username,
+        user: data.user,
       });
       return data.access_token;
     } catch {
+      // Transient network error — keep saved session intact for auto-reconnect
       return null;
     } finally {
       refreshPromise = null;
@@ -79,6 +126,11 @@ async function tryRefreshAccessToken(): Promise<string | null> {
 async function request<T>(path: string, options: RequestInit = {}, allowRetry = true): Promise<T> {
   const { serverUrl, accessToken, setConnectionState } = useAppStore.getState();
   const base = serverUrl.replace(/\/+$/, '');
+  const method = (options.method || 'GET').toUpperCase();
+  const isIdempotent = method === 'GET' || method === 'HEAD';
+  const timeoutMs = path === '/health' ? HEALTH_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+  const maxAttempts = isIdempotent && path !== '/health' ? 3 : isIdempotent ? 2 : 1;
+
   const headers = new Headers(options.headers);
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   if (!headers.has('Content-Type') && options.body && !isFormData) {
@@ -88,12 +140,29 @@ async function request<T>(path: string, options: RequestInit = {}, allowRetry = 
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${base}/api/v1${path}`, { ...options, headers });
-  } catch (err) {
+  let response: Response | null = null;
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      response = await fetchWithTimeout(`${base}/api/v1${path}`, { ...options, headers }, timeoutMs);
+      break;
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxAttempts) {
+        await sleep(attempt * 500);
+        continue;
+      }
+    }
+  }
+
+  if (!response) {
     setConnectionState('offline');
-    const reason = err instanceof Error ? err.message : 'Network error';
+    const isTimeout = lastError instanceof DOMException && lastError.name === 'AbortError';
+    const reason = isTimeout
+      ? 'Connection timed out'
+      : lastError instanceof Error
+        ? lastError.message
+        : 'Network error';
     throw new ApiError(0, `Cannot reach central server at ${base} (${reason}).`);
   }
 
