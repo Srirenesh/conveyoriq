@@ -1,0 +1,26 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: conveyoriq-migrate
+  namespace: conveyoriq
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: conveyoriq-migrate
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: conveyoriq-api:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - alembic upgrade head && python -c "from app.database import get_session_factory; from app.seed import seed_reference_data; db = get_session_factory()(); seed_reference_data(db); db.close()"
+          envFrom:
+            - configMapRef:
+                name: conveyoriq-config
+            - secretRef:
+                name: conveyoriq-secrets

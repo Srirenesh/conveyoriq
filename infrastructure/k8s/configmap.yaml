@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: conveyoriq-config
+  namespace: conveyoriq
+data:
+  CONVEYORIQ_ENV: "production"
+  RUN_MIGRATIONS: "false"
+  RUN_DB_INIT_ON_STARTUP: "false"
+  UVICORN_WORKERS: "2"
+  DB_POOL_SIZE: "5"
+  DB_MAX_OVERFLOW: "10"
+  DB_POOL_TIMEOUT: "30"
+  DB_POOL_RECYCLE: "1800"
+  REDIS_URL: "redis://redis:6379/0"
+  CENTRAL_STORAGE_DIR: "/data/storage"
+  RELEASES_DIR: "/releases"
+  OLLAMA_MODEL: "qwen3.5:2b"
+  CORS_ORIGINS: '["https://app.conveyoriq.example.com","app://conveyoriq","null"]'

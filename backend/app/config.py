@@ -19,10 +19,15 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://conveyoriq:conveyoriq_dev@localhost:5432/conveyoriq",
         alias="DATABASE_URL",
     )
+    db_pool_size: int = Field(default=15, alias="DB_POOL_SIZE")
+    db_max_overflow: int = Field(default=25, alias="DB_MAX_OVERFLOW")
+    db_pool_timeout: int = Field(default=30, alias="DB_POOL_TIMEOUT")
+    db_pool_recycle: int = Field(default=1800, alias="DB_POOL_RECYCLE")
     redis_url: str = Field(
         default="redis://localhost:6379/0",
         alias="REDIS_URL",
     )
+    run_db_init_on_startup: bool = Field(default=True, alias="RUN_DB_INIT_ON_STARTUP")
 
     jwt_secret_key: str = Field(
         default="dev-only-change-me-in-production-32bytes-min",

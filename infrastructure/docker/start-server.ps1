@@ -1,5 +1,6 @@
 param(
     [switch]$Build,
+    [int]$Replicas = 3,
     [int]$DockerWaitSeconds = 120
 )
 
@@ -42,21 +43,21 @@ try {
     $env:DOCKER_BUILDKIT = '0'
     $env:COMPOSE_DOCKER_CLI_BUILD = '0'
     if ($Build) {
-        docker compose up -d --build
+        docker compose up -d --build --scale api=$Replicas --remove-orphans
     } else {
-        docker compose up -d
+        docker compose up -d --scale api=$Replicas --remove-orphans
     }
     if ($LASTEXITCODE -ne 0) { throw "docker compose up failed" }
 } finally {
     Pop-Location
 }
 
-$healthDeadline = (Get-Date).AddSeconds(60)
+$healthDeadline = (Get-Date).AddSeconds(90)
 $healthy = $false
 while ((Get-Date) -lt $healthDeadline) {
     try {
-        $resp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/health" -TimeoutSec 3
-        if ($resp.status -eq 'ok') {
+        $resp = Invoke-RestMethod -Uri "http://127.0.0.1:8000/api/v1/health/ready" -TimeoutSec 3
+        if ($resp.status -eq 'ready') {
             $healthy = $true
             break
         }
@@ -66,11 +67,11 @@ while ((Get-Date) -lt $healthDeadline) {
 }
 
 if (-not $healthy) {
-    throw "ConveyorIQ API did not report healthy on port 8000 within 60 seconds."
+    throw "ConveyorIQ load-balanced API did not report ready on port 8000 within 90 seconds."
 }
 
 $lanLine = (ipconfig | Select-String -Pattern "IPv4 Address.*:\s*(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)" | Select-Object -First 1)
 $lanIp = if ($lanLine -and $lanLine.Matches.Count -gt 0) { $lanLine.Matches[0].Groups[1].Value } else { "127.0.0.1" }
-Write-Host "ConveyorIQ central server is ONLINE."
+Write-Host "ConveyorIQ load-balanced server is ONLINE ($Replicas API replicas behind Nginx)."
 Write-Host "Local URL : http://localhost:8000/api/v1/health"
 Write-Host "Phone LAN : http://${lanIp}:8000/api/v1/health"

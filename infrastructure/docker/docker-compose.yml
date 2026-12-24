@@ -3,6 +3,7 @@ services:
     image: postgres:16-alpine
     container_name: conveyoriq-postgres
     restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-conveyoriq}
       POSTGRES_USER: ${POSTGRES_USER:-conveyoriq}
@@ -22,6 +23,7 @@ services:
     image: redis:7-alpine
     container_name: conveyoriq-redis
     restart: unless-stopped
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     ports:
       - "6379:6379"
     volumes:
@@ -32,16 +34,15 @@ services:
       timeout: 5s
       retries: 10
 
-  api:
+  migrate:
     build:
       context: ../..
       dockerfile: infrastructure/docker/Dockerfile.backend
-    container_name: conveyoriq-api
-    restart: unless-stopped
+    image: conveyoriq-api:latest
+    container_name: conveyoriq-migrate
+    restart: "no"
     depends_on:
       postgres:
-        condition: service_healthy
-      redis:
         condition: service_healthy
     environment:
       CONVEYORIQ_ENV: production
@@ -51,19 +52,75 @@ services:
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@conveyoriq.local}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-ChangeMe!ConveyorIQ1}
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && python -c "from app.database import get_session_factory; from app.seed import seed_reference_data; db = get_session_factory()(); seed_reference_data(db); db.close()"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.backend
+    image: conveyoriq-api:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      CONVEYORIQ_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-conveyoriq}:${POSTGRES_PASSWORD:-conveyoriq_dev}@postgres:5432/${POSTGRES_DB:-conveyoriq}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-15}
+      REDIS_URL: redis://redis:6379/0
+      RUN_MIGRATIONS: "false"
+      RUN_DB_INIT_ON_STARTUP: "false"
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-me-in-production-32bytes-min}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-admin}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@conveyoriq.local}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-ChangeMe!ConveyorIQ1}
       CORS_ORIGINS: ${CORS_ORIGINS:-["http://localhost:5173","http://127.0.0.1:5173","app://conveyoriq","null"]}
       CENTRAL_STORAGE_DIR: /data/storage
       RELEASES_DIR: /releases
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:2b}
-    ports:
-      - "8000:8000"
+    expose:
+      - "8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - central_storage:/data/storage
       - ../../cad-worker:/cad-worker:ro
       - ../../installers/output:/releases:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3).read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      replicas: 3
+
+  lb:
+    image: nginx:1.27-alpine
+    container_name: conveyoriq-lb
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8000/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   pg_data:

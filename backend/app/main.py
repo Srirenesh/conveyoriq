@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import logging
+import socket
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -31,11 +32,15 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             )
         if request.url.path.startswith(("/api/v1/auth", "/api/v1/users", "/api/v1/audit-logs")):
             response.headers["Cache-Control"] = "no-store"
+        response.headers.setdefault("X-Served-By", socket.gethostname())
         return response
 
 
-def create_app(*, init_db_on_startup: bool = True) -> FastAPI:
+def create_app(*, init_db_on_startup: bool | None = None) -> FastAPI:
     settings = get_settings()
+    should_init_db = (
+        settings.run_db_init_on_startup if init_db_on_startup is None else init_db_on_startup
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -44,7 +49,7 @@ def create_app(*, init_db_on_startup: bool = True) -> FastAPI:
                 "SECURITY WARNING: Production server is running with default/weak JWT_SECRET_KEY. "
                 "Set a unique 32+ character secret in .env immediately."
             )
-        if init_db_on_startup:
+        if should_init_db:
             Base.metadata.create_all(bind=get_engine())
             with get_session_factory()() as db:
                 seed_reference_data(db)

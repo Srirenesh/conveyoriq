@@ -12,20 +12,33 @@ WINDOW_SECONDS = 300
 
 
 class LoginRateLimiter:
-    """Rate limiter for failed login attempts backed by Redis with in-memory fallback."""
+    """Rate limiter for failed login attempts backed by pooled Redis with in-memory fallback."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._attempts: dict[str, list[float]] = defaultdict(list)
+        self._pool_url: str | None = None
+        self._pool: redis.ConnectionPool | None = None
+
+    def _get_pool(self, redis_url: str) -> redis.ConnectionPool:
+        with self._lock:
+            if self._pool is None or self._pool_url != redis_url:
+                if self._pool is not None:
+                    self._pool.disconnect()
+                self._pool_url = redis_url
+                self._pool = redis.ConnectionPool.from_url(
+                    redis_url,
+                    max_connections=32,
+                    socket_connect_timeout=0.3,
+                    socket_timeout=0.3,
+                    health_check_interval=30,
+                )
+            return self._pool
 
     def _redis_client(self) -> redis.Redis | None:
         settings = get_settings()
         try:
-            client = redis.Redis.from_url(
-                settings.redis_url,
-                socket_connect_timeout=0.3,
-                socket_timeout=0.3,
-            )
+            client = redis.Redis(connection_pool=self._get_pool(settings.redis_url))
             client.ping()
             return client
         except Exception:

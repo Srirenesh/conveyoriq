@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: conveyoriq-api
+  namespace: conveyoriq
+  labels:
+    app: conveyoriq-api
+spec:
+  type: ClusterIP
+  selector:
+    app: conveyoriq-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
